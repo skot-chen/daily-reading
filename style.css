@@ -209,8 +209,7 @@ dialog.ask p { margin: 4px 0; font-size: 15px; }
 @media (min-width: 1100px) {
   .float-btn { display: inline-flex; align-items: center; }
   .float-btn[aria-pressed=true] { background: var(--cover); color: var(--gold); border-color: var(--cover); }
-  .page.part.floating { grid-template-columns: minmax(0, 1fr); }
-  .page.part.floating .stage { position: static; }
+  /* floating notes keep the normal layout: the video stays the same size (the notes column is just left empty) */
   .page.part.floating .notes { position: fixed; left: var(--fx, 60%); top: var(--fy, 90px); width: var(--fw, 460px); height: var(--fh, 70vh);
     min-width: 320px; min-height: 220px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
     z-index: 6; overflow: auto; resize: both; background: var(--paper); border: 2px solid var(--gold); border-radius: 8px;
@@ -234,8 +233,8 @@ dialog.ask p { margin: 4px 0; font-size: 15px; }
   .page.part > .splitter:hover::after, .page.part.resizing > .splitter::after { color: var(--gold); border-color: var(--gold); }
   .page.part.resizing { user-select: none; cursor: col-resize; }
   .page.part.resizing iframe { pointer-events: none; }
-  .page.part.theater > .splitter, .page.part.floating > .splitter { display: none; }
-  .page.part.theater .part-head, .page.part.floating .part-head { grid-column: auto; }
+  .page.part.theater > .splitter { display: none; }
+  .page.part.theater .part-head { grid-column: auto; }
 
   .page.part.theater .align-group { display: inline-flex; align-items: center; gap: 4px; }
   .align-group span { font-size: 14px; color: var(--muted); margin: 0 4px 0 8px; }
@@ -250,7 +249,8 @@ dialog.ask p { margin: 4px 0; font-size: 15px; }
 /* page links (Shelf / Review / Clear) stay in the page, under the notes column when docked */
 @media (min-width: 1100px) {
   .page.part > .page-links { grid-column: 3; }
-  .page.part.theater > .page-links, .page.part.floating > .page-links { grid-column: 1 / -1; }
+  .page.part.theater > .page-links { grid-column: 1 / -1; }
+  .page.part.floating:not(.theater) > .page-links { grid-column: 1; } /* under the video, not behind the floating notes */
 }
 
 /* Big video: free position (--vx 0…1 of the free space) and size (--vw); drag bar above, grip at the corner */
