@@ -195,3 +195,20 @@ test("textForRange leaves out a long line that only touches the edge of the card
   assert.equal(textForRange(subs, 3.5, 8.5), "b");
   assert.equal(textForRange(subs, 9, 10), "c"); // short card inside a long line
 });
+
+test("parseTranscript: Obsidian clip with the transcript in one paragraph, then other notes", () => {
+  const raw = `---
+title: Learn English with a Classic Book | Part 14
+source: https://www.youtube.com/watch?v=hUVab77Hrao
+---
+## Transcript
+[0:00](https://www.youtube.com/watch?v=hUVab77Hrao&t=0s) The best way [0:03](https://www.youtube.com/watch?v=hUVab77Hrao&t=3s) through reading. **0:08** The Wizard of Oz (0:14) is part 14
+## My notes
+- shaggy: 毛茸茸的`;
+  assert.deepEqual(parseTranscript(raw).map((x) => [x.t, x.text]),
+    [[0, "The best way"], [3, "through reading."], [8, "The Wizard of Oz"], [14, "is part 14"]]);
+});
+
+test("parseTranscript: a time inside a sentence without brackets is not split", () => {
+  assert.deepEqual(parseTranscript("0:03 we met at 5:30 in the park"), [{ t: 3, text: "we met at 5:30 in the park" }]);
+});

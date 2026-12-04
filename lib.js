@@ -64,8 +64,14 @@ export function parseTranscript(raw) {
   /** @type {{t: number, text: string}[]} */
   const out = [];
   let cur = null;
-  for (let line of String(raw || "").replace(/\r/g, "").split("\n")) {
+  // Clipped notes sometimes keep the whole transcript in one paragraph: "[0:00] text [0:03](…) text **0:07** text".
+  // Start a new line at every bracketed / bold / linked time that follows other text.
+  const text = String(raw || "").replace(/\r/g, "")
+    .replace(/([^\n])[ \t]+(?=(?:\[|\(|\*\*)(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?(?:\]|\)|\*\*))/g, "$1\n");
+  for (let line of text.split("\n")) {
     line = line.trim();
+    // A heading or a divider ends the transcript part of a note (so later notes are not glued to the last line).
+    if (/^(#{1,6}\s|---+$|___+$)/.test(line)) { cur = null; continue; }
     if (!line || /^WEBVTT/i.test(line) || /^\d+$/.test(line) || /^(Kind|Language|NOTE)\b/.test(line)) continue;
     // YouTube adds spoken-time labels for screen readers: "3 seconds", "1 minute, 5 seconds", "1分钟5秒钟".
     if (/^(\d+\s*(hours?|minutes?|seconds?)[,\s]*)+$/i.test(line) || /^(\d+\s*(小时|分钟|秒钟?)\s*)+$/.test(line)) continue;
