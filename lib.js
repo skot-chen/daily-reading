@@ -53,6 +53,99 @@ export function parseTime(s) {
   return Math.round((hr * 3600 + min * 60 + sec) * 10) / 10;
 }
 
+/**
+ * Turn a pasted transcript into timed lines. Accepts YouTube's "Show transcript" copy (time on its own line or before
+ * the text), Obsidian clipper notes ("[0:03](…&t=3s) text", "**0:03** text", "- 0:03 · text") and WebVTT/SRT cues.
+ * @param {string} raw @returns {{t: number, text: string}[]} sorted by time, empty if nothing looked timed
+ */
+export function parseTranscript(raw) {
+  if (/-->/.test(String(raw || ""))) return parseCues(String(raw));
+  const TS = /^\s*(?:[-*+]\s+)?(?:\*\*|\[|\()?\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s*(?:\*\*|\]|\))?(?:\([^)]*\))?\s*(?:-->\s*[\d:.,]+)?\s*[-–:·|]?\s*(.*)$/;
+  /** @type {{t: number, text: string}[]} */
+  const out = [];
+  let cur = null;
+  for (let line of String(raw || "").replace(/\r/g, "").split("\n")) {
+    line = line.trim();
+    if (!line || /^WEBVTT/i.test(line) || /^\d+$/.test(line) || /^(Kind|Language|NOTE)\b/.test(line)) continue;
+    // YouTube adds spoken-time labels for screen readers: "3 seconds", "1 minute, 5 seconds", "1分钟5秒钟".
+    if (/^(\d+\s*(hours?|minutes?|seconds?)[,\s]*)+$/i.test(line) || /^(\d+\s*(小时|分钟|秒钟?)\s*)+$/.test(line)) continue;
+    const m = line.match(TS);
+    const t = m ? parseTime(m[1].replace(",", ".")) : null;
+    if (m && t != null) {
+      cur = { t, text: cleanCaption(m[2]) };
+      out.push(cur);
+    } else if (cur) {
+      cur.text = (cur.text + " " + cleanCaption(line)).trim();
+    }
+  }
+  const lines = out.filter((x) => x.text).sort((a, b) => a.t - b.t);
+  // Auto-generated captions repeat the previous line; keep each text once.
+  return lines.filter((x, i) => i === 0 || x.text !== lines[i - 1].text);
+}
+/**
+ * WebVTT / SRT cues. YouTube's auto captions roll (each cue repeats the previous line and adds a new one with a time
+ * tag before every word): then only the new words are kept, each with its own time, so ranges cut precisely.
+ * @param {string} raw
+ */
+function parseCues(raw) {
+  const WORD_TAG = /<(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}|\d{1,2}:\d{2}[.,]\d{1,3})>/;
+  const rolling = WORD_TAG.test(raw);
+  /** @type {{t: number, text: string}[]} */
+  const out = [];
+  // Cues are separated by an empty line; YouTube puts a line holding one space inside cues, so split on truly empty lines.
+  for (const block of raw.replace(/\r/g, "").split(/\n\n+/)) {
+    const lines = block.split("\n");
+    const i = lines.findIndex((l) => l.includes("-->"));
+    if (i < 0) continue;
+    const [a, b] = lines[i].split("-->");
+    const start = parseTime(a.trim().replace(",", "."));
+    const end = parseTime((b || "").trim().split(/\s+/)[0].replace(",", "."));
+    if (start == null) continue;
+    const text = lines.slice(i + 1);
+    if (!rolling) { const s = cleanCaption(text.join(" ")); if (s) out.push({ t: start, text: s }); continue; }
+    // Rolling: 10 ms "hold" cues only repeat text; in a real cue the new words are on the last line.
+    if (end != null && exactSeconds(b) - exactSeconds(a) < 0.05) continue;
+    const last = text.filter((l) => l.trim()).pop();
+    if (last) {
+      const line = last;
+      const pieces = line.split(WORD_TAG); // [text, time, text, time, text…]
+      let t = start;
+      for (let k = 0; k < pieces.length; k++) {
+        if (k % 2 === 1) { const w = parseTime(pieces[k].replace(",", ".")); if (w != null) t = w; continue; }
+        const word = cleanCaption(pieces[k]);
+        if (word) out.push({ t, text: word });
+      }
+    }
+  }
+  out.sort((a, b) => a.t - b.t);
+  // Whole-line cues: drop a line that just repeats the previous one. Word cues: only exact duplicates.
+  return out.filter((x, k) => k === 0 || x.text !== out[k - 1].text || (rolling && x.t !== out[k - 1].t));
+}
+/** "00:00:05.349 align:…" → 5.349 (no rounding: the 10 ms hold cues must be recognised). @param {string} s */
+function exactSeconds(s) {
+  return String(s || "").trim().split(/\s+/)[0].replace(",", ".").split(":").map(Number).reduce((acc, x) => acc * 60 + x, 0);
+}
+/** @param {string} s */
+function cleanCaption(s) {
+  return String(s || "").replace(/<[^>]+>/g, "").replace(/\[(?:music|applause|laughter)\]/gi, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The subtitle text spoken between start and end (a line counts when its time span overlaps the range).
+ * @param {{t: number, text: string}[]} subs @param {number} start @param {number} end
+ */
+export function textForRange(subs, start, end) {
+  const picked = [];
+  for (let i = 0; i < subs.length; i++) {
+    const s = subs[i].t, e = i + 1 < subs.length ? subs[i + 1].t : s + 5;
+    // Counts when at least half of the line is inside the card, or it fills at least half of the card
+    // (a long line around a short card). A line that only touches the edge is left out.
+    const inside = Math.min(e, end) - Math.max(s, start);
+    if (inside > 0 && inside >= Math.min((e - s) / 2, (end - start) / 2)) picked.push(subs[i].text);
+  }
+  return picked.join(" ").replace(/\s+/g, " ").trim();
+}
+
 /** @param {string} video @param {number|null} part @param {string} title @param {Date} now @returns {Part} */
 export function newPart(video, part, title, now) {
   const iso = now.toISOString();

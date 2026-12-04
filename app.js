@@ -1,5 +1,5 @@
 // Daily Reading — page logic. Pure logic lives in lib.js (tested); this file is DOM, player and sync.
-import { parseVideoId, partFromTitle, fmtTime, parseTime, newPart, newCard, clampRange, sortCards, deleteCard, mergeParts,
+import { parseVideoId, partFromTitle, fmtTime, parseTime, parseTranscript, textForRange, newPart, newCard, clampRange, sortCards, deleteCard, mergeParts,
   partStats, partPath, validatePart } from "./lib.js";
 
 const NOTES_REPO = "skot-chen/daily-reading-notes";
@@ -283,6 +283,10 @@ function renderPart(p) {
     requestAnimationFrame(() => autosizeAll(notes));
   };
   makeDraggable(notes);
+  const subsBtn = el("button", { class: "btn sm subs-btn", title: "导入这一集的字幕，卡片的英文就能自动填 Import this part's subtitles",
+    onclick: async () => { await importSubs(p.video); drawSubsBtn(); } });
+  const drawSubsBtn = () => { const n = getSubs(p.video).length; subsBtn.textContent = n ? "📄 字幕 " + n + " 句 Subtitles" : "📄 导入字幕 Import subtitles"; subsBtn.setAttribute("aria-pressed", String(!!n)); };
+  drawSubsBtn();
   const cleanBtn = el("button", { class: "btn sm", "aria-pressed": String(cleanVideo()),
     title: "隐藏 YouTube 自带的按钮和进度条，用视频下面的控制条 Hide YouTube's own controls",
     onclick: () => { store.set("cleanVideo", !cleanVideo()); cleanBtn.setAttribute("aria-pressed", String(cleanVideo())); showVideo(p.video, host); } },
@@ -313,7 +317,7 @@ function renderPart(p) {
         el("li", {}, "听到难的句子，点 ", el("b", {}, "开始 Start"), "（视频继续播放）"),
         el("li", {}, "这句话说完，点 ", el("b", {}, "结束 End"), "（视频暂停）"),
         el("li", {}, "中间这一段就存成一张卡片。键盘：M")),
-      el("div", { class: "row tools" }, back, theater, floatBtn, cleanBtn, alignBox)),
+      el("div", { class: "row tools" }, back, theater, floatBtn, cleanBtn, subsBtn, alignBox)),
     split, notes, links);
   section.style.setProperty("--vcol", videoShare() + "%");
   makeSplitter(split, section);
@@ -496,6 +500,7 @@ function endRec() {
   const P = parts[r.video], c = P && P.cards.find((x) => x.id === r.id);
   if (!c) return;
   Object.assign(c, clampRange(c.start, t)); c.t = new Date().toISOString();
+  if (!c.en.trim()) { const text = textForRange(getSubs(r.video), c.start, c.end); if (text) c.en = text; } // subtitles imported → English fills itself
   savePart(P); renderCards(parts[r.video]);
   const n = listEl.querySelector('[data-id="' + c.id + '"]');
   if (n) { n.scrollIntoView({ block: "center", behavior: "smooth" }); n.classList.add("new"); }
@@ -551,6 +556,46 @@ function renderCards(p) {
  * @param {{title: string, body: (string|null)[], buttons: {value: string, label: string, sub?: string, primary?: boolean}[]}} o
  * @returns {Promise<string>}
  */
+// ---------- subtitles: pasted once per part, kept only in this browser (never uploaded) ----------
+function getSubs(video) { const v = store.get("subs." + video, []); return Array.isArray(v) ? v : []; }
+/** Ask for the transcript text, parse it, keep it. Resolves true when subtitles were saved. */
+function importSubs(video) {
+  return new Promise((resolve) => {
+    const have = getSubs(video).length;
+    const ta = el("textarea", { class: "subs-input", rows: "10", placeholder: "0:03\nso she blew upon a silver whistle\n0:07\nthat hung around her neck…",
+      "aria-label": "字幕文字 Transcript text" });
+    const msg = el("p", { class: "hint", role: "status" });
+    const preview = () => {
+      const subs = parseTranscript(ta.value);
+      msg.textContent = !ta.value.trim() ? "" : subs.length ? "✓ 识别到 " + subs.length + " 句，最后一句在 " + fmtTime(subs[subs.length - 1].t) + "。Found " + subs.length + " lines."
+        : "✗ 没找到时间（如 0:03）。请复制带时间的字幕。No timestamps found.";
+    };
+    ta.addEventListener("input", preview);
+    const d = el("dialog", { class: "ask subs-dlg", "aria-labelledby": "subs-title" },
+      el("h3", { id: "subs-title" }, "导入字幕 Import subtitles"),
+      el("ol", { class: "steps" },
+        el("li", {}, "在 YouTube 视频下面点「…更多」→「显示转写稿 Show transcript」"),
+        el("li", {}, "在右边的转写稿里全选（从第一句拖到最后一句）并复制"),
+        el("li", {}, "粘贴到下面。也可以粘贴 Obsidian 剪藏里带时间的字幕")),
+      ta, msg,
+      el("p", { class: "hint" }, "字幕只存在这个浏览器里，不会上传。卡片里填好的英文会照常同步。Kept on this device only."),
+      el("div", { class: "ask-btns" },
+        el("button", { class: "btn primary", onclick: () => {
+          const subs = parseTranscript(ta.value);
+          if (!subs.length) { preview(); if (!ta.value.trim()) msg.textContent = "先粘贴字幕。Paste the transcript first."; ta.focus(); return; }
+          store.set("subs." + video, subs); d.close("ok");
+          toast("导入了 " + subs.length + " 句字幕。现在点卡片上的「⤓ 字幕填入」。Imported.");
+        } }, "导入 Import"),
+        have ? el("button", { class: "btn danger", onclick: () => {
+          if (!confirm("删掉这一集已导入的字幕？卡片里的英文不受影响。Remove the imported subtitles?")) return;
+          try { localStorage.removeItem("dr.subs." + video); } catch { /* */ } d.close("cleared");
+        } }, "删除字幕 Remove") : null,
+        el("button", { class: "btn", onclick: () => d.close("cancel") }, "取消 Cancel")));
+    d.addEventListener("close", () => { resolve(d.returnValue === "ok"); d.remove(); });
+    document.body.append(d);
+    d.showModal(); ta.focus();
+  });
+}
 function ask(o) {
   return new Promise((resolve) => {
     const d = el("dialog", { class: "ask", "aria-labelledby": "ask-title" },
@@ -640,6 +685,7 @@ function cardEl(p, c) {
       toast("卡片移到了 " + fmtTime(c.start) + "，按时间排好了。Card moved.");
     } else { const n = cardEl(P, c); node.replaceWith(n); openEdit(n); }
   };
+  const enArea = area("en", "English sentence", "点上面的「⤓ 字幕填入」自动填，或自己粘贴 Fill from subtitles, or paste");
   const editBox = el("div", { class: "edit-time", hidden: true },
     // Moving one edge past the other keeps the sentence length (a jump to another place in the video).
     adjRow("开始 Start", c.start, (v) => setRange(v, v >= c.end ? v + (c.end - c.start) : c.end)),
@@ -661,8 +707,16 @@ function cardEl(p, c) {
         deleteCard(p, c.id, new Date()); savePart(p); renderCards(parts[p.video]); toast("已删除。Deleted.");
       } }, "✕")),
     editBox,
-    el("label", { class: "lbl" }, "English"),
-    area("en", "English sentence", "粘贴英文 Paste the English (YouTube ⋯ → 显示转写稿)"),
+    el("div", { class: "lbl-row" }, el("label", { class: "lbl" }, "English"),
+      el("button", { class: "btn sm fill-btn", title: "用这一段时间的字幕填入英文 Fill the English from the subtitles of this time range",
+        onclick: async () => {
+          if (!getSubs(p.video).length && !(await importSubs(p.video))) return;
+          const text = textForRange(getSubs(p.video), c.start, c.end);
+          if (!text) return toast("这一段时间（" + fmtTime(c.start) + "–" + fmtTime(c.end) + "）没有找到字幕。No subtitles in this range.");
+          if (c.en.trim() && c.en.trim() !== text && !confirm("用字幕替换现在的英文？Replace the English with the subtitles?\n\n" + text)) return;
+          c.en = text; enArea.value = text; autosize(enArea); touch();
+        } }, "⤓ 字幕填入 Fill from subtitles")),
+    enArea,
     el("label", { class: "lbl" }, "我的中文"),
     el("div", { class: "zh-row" }, zh, micButton(zh, (v) => { c.zh = v; touch(); })),
     el("div", { class: "actions" },

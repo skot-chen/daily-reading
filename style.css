@@ -282,3 +282,13 @@ dialog.ask p { margin: 4px 0; font-size: 15px; }
 .vctl select { min-height: 36px; padding: 4px 6px; background: var(--cover); color: var(--gold); border-color: var(--gold); }
 .tools .btn[aria-pressed=true] { background: var(--cover); color: var(--gold); border-color: var(--cover); }
 .player-box .player-cover { position: absolute; inset: 0; z-index: 2; cursor: pointer; background: transparent; }
+
+/* subtitles: import dialog + fill button */
+.lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.lbl-row .lbl { margin: 0; }
+.fill-btn { color: var(--blue); border-color: var(--blue); }
+dialog.subs-dlg { width: min(640px, calc(100vw - 32px)); max-width: none; }
+dialog.subs-dlg h3 { color: var(--cover); }
+@media (prefers-color-scheme: dark) { dialog.subs-dlg h3 { color: var(--gold); } }
+.subs-input { width: 100%; min-height: 200px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  font: 14px/1.5 var(--sans); background: var(--bg); color: var(--ink); resize: vertical; overflow: auto; }

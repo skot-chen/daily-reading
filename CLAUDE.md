@@ -17,7 +17,7 @@ from public repo `skot-chen/daily-reading`; the learner's data lives in PRIVATE 
 ## Rules
 - Never test with the learner's real token or real notes repo. QA on port 8774 with local data only; for sync tests use
   a mocked `fetch` in unit tests.
-- Never store full subtitles (copyright) — only sentences the learner marks.
+- Never put full subtitles in either repo (copyright). Imported subtitles live only in the learner's browser (`dr.subs.*`); only the sentences on cards are synced.
 - The public site must never show personal background or any data without the token.
 - All learner-facing text: simple English with Chinese, e.g. `标记 Mark`.
 - Look: A+B mix — dark green hardcover header with gold, lined cream paper, red-pencil circles for ❓. Light + dark.

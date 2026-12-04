@@ -133,3 +133,65 @@ test("validatePart", () => {
   assert.ok(errs.some((e) => e.includes("summary.t")));
   assert.deepEqual(validatePart({ version: 1, video: "bad", part: 0, cards: [], updated: T("00").toISOString() }).length, 2);
 });
+
+import { parseTranscript, textForRange } from "../lib.js";
+
+test("parseTranscript: YouTube copy with the time on its own line", () => {
+  const subs = parseTranscript("0:00\nwelcome back\n0:03\nso she blew upon a\nsilver whistle\n1:02:05\nthe end");
+  assert.deepEqual(subs, [{ t: 0, text: "welcome back" }, { t: 3, text: "so she blew upon a silver whistle" }, { t: 3725, text: "the end" }]);
+});
+
+test("parseTranscript: time before the text, Obsidian links, bold, bullets", () => {
+  const raw = "- 0:03 · So she blew\n[0:07](https://www.youtube.com/watch?v=hUVab77Hrao&t=7s) that hung around\n**0:10** her neck.\n(0:12) At once";
+  assert.deepEqual(parseTranscript(raw).map((x) => [x.t, x.text]),
+    [[3, "So she blew"], [7, "that hung around"], [10, "her neck."], [12, "At once"]]);
+});
+
+test("parseTranscript: WebVTT with tags and repeated auto lines", () => {
+  const raw = "WEBVTT\nKind: captions\n\n00:00:03.000 --> 00:00:05.000\n<c>so she</c> blew\n\n00:00:05.000 --> 00:00:06.000\nso she blew\n\n00:00:06.500 --> 00:00:09.000\n[Music] a silver whistle";
+  assert.deepEqual(parseTranscript(raw), [{ t: 3, text: "so she blew" }, { t: 6.5, text: "a silver whistle" }]);
+});
+
+test("parseTranscript: nothing timed → empty", () => {
+  assert.deepEqual(parseTranscript("just some text\nwith no times"), []);
+});
+
+test("textForRange picks the lines that overlap the card", () => {
+  const subs = [{ t: 0, text: "a" }, { t: 3, text: "b" }, { t: 6, text: "c" }, { t: 9, text: "d" }];
+  assert.equal(textForRange(subs, 3.5, 8.5), "b c");
+  assert.equal(textForRange(subs, 0, 2), "a");
+  assert.equal(textForRange(subs, 9, 12), "d");
+  assert.equal(textForRange([], 0, 5), "");
+});
+
+test("parseTranscript skips YouTube's spoken-time labels", () => {
+  assert.deepEqual(parseTranscript("0:03\n3 seconds\nso she blew\n1:05\n1 minute, 5 seconds\na whistle\n1:09\n1分钟9秒钟\nthe end"),
+    [{ t: 3, text: "so she blew" }, { t: 65, text: "a whistle" }, { t: 69, text: "the end" }]);
+});
+
+test("parseTranscript: YouTube auto captions (rolling, word times) → words in time order, no repeats", () => {
+  const raw = `WEBVTT
+Kind: captions
+Language: en
+
+00:00:00.240 --> 00:00:02.230 align:start position:0%
+ 
+The<00:00:00.560><c> best</c><00:00:00.719><c> way</c>
+
+00:00:02.230 --> 00:00:02.240 align:start position:0%
+The best way
+
+00:00:02.240 --> 00:00:05.349 align:start position:0%
+The best way
+skills<00:00:02.800><c> is</c><00:00:03.120><c> through</c>`;
+  const subs = parseTranscript(raw);
+  assert.deepEqual(subs.map((x) => x.text).join(" "), "The best way skills is through");
+  assert.equal(textForRange(subs, 0.5, 2.9), "best way skills"); // "is" starts at 2.8: mostly outside
+  assert.ok(!subs.some((x) => x.text.includes("align")));
+});
+
+test("textForRange leaves out a long line that only touches the edge of the card", () => {
+  const subs = [{ t: 0, text: "a" }, { t: 3, text: "b" }, { t: 8, text: "c" }, { t: 14, text: "d" }];
+  assert.equal(textForRange(subs, 3.5, 8.5), "b");
+  assert.equal(textForRange(subs, 9, 10), "c"); // short card inside a long line
+});
