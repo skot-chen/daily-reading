@@ -133,7 +133,10 @@ function exactSeconds(s) {
 }
 /** @param {string} s */
 function cleanCaption(s) {
-  return String(s || "").replace(/<[^>]+>/g, "").replace(/\[(?:music|applause|laughter)\]/gi, "").replace(/\s+/g, " ").trim();
+  return String(s || "").replace(/<[^>]+>/g, "")
+    .replace(/\\?\[[a-z][^\]\n]{0,40}?\\?\]/gi, "") // sound notes: [Music], \[clears throat\], [gasps and sighs]
+    .replace(/\\([[\]*_`#])/g, "$1")                 // Markdown escapes left by clippers
+    .replace(/\s+/g, " ").replace(/\s+([,.!?;:])/g, "$1").trim();
 }
 
 /**
@@ -143,7 +146,8 @@ function cleanCaption(s) {
 export function textForRange(subs, start, end) {
   const picked = [];
   for (let i = 0; i < subs.length; i++) {
-    const s = subs[i].t, e = i + 1 < subs.length ? subs[i + 1].t : s + 5;
+    // A line ends where the next begins, but never more than 30 s later (gaps in pasted notes).
+    const s = subs[i].t, e = Math.min(i + 1 < subs.length ? subs[i + 1].t : s + 5, s + 30);
     // Counts when at least half of the line is inside the card, or it fills at least half of the card
     // (a long line around a short card). A line that only touches the edge is left out.
     const inside = Math.min(e, end) - Math.max(s, start);

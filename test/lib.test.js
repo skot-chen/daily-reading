@@ -212,3 +212,30 @@ source: https://www.youtube.com/watch?v=hUVab77Hrao
 test("parseTranscript: a time inside a sentence without brackets is not split", () => {
   assert.deepEqual(parseTranscript("0:03 we met at 5:30 in the park"), [{ t: 3, text: "we met at 5:30 in the park" }]);
 });
+
+test("parseTranscript: Obsidian Web Clipper YouTube note (**0:00** · text, chapters, sound notes)", () => {
+  const raw = `![](https://www.youtube.com/watch?v=Vp4KTObU4t8)
+
+In Part 16 of L. Frank Baum's "The Wizard of Oz", we analyze the text.
+https://buymeacoffee.com/englishwitheric
+
+## Transcript
+
+### Introduction
+
+**0:00** · The best way to improve your language skills is through reading stories.
+
+**0:53** · Now, the wicked \[clears throat\] witch had a great longing.
+
+### The 'i' sound analysis
+
+**1:04** · So let's talk about the letter I.
+
+**14:01** · \[gasps and sighs\] Very cunning.`;
+  assert.deepEqual(parseTranscript(raw).map((x) => [x.t, x.text]), [
+    [0, "The best way to improve your language skills is through reading stories."],
+    [53, "Now, the wicked witch had a great longing."],
+    [64, "So let's talk about the letter I."],
+    [841, "Very cunning."],
+  ]);
+});
