@@ -292,3 +292,11 @@ dialog.subs-dlg h3 { color: var(--cover); }
 @media (prefers-color-scheme: dark) { dialog.subs-dlg h3 { color: var(--gold); } }
 .subs-input { width: 100%; min-height: 200px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
   font: 14px/1.5 var(--sans); background: var(--bg); color: var(--ink); resize: vertical; overflow: auto; }
+
+/* Phones: no zoom on double-tap (pinch-zoom still works), and no auto-zoom when a field gets focus
+   (iPhone zooms in on any field whose text is smaller than 16px). */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (pointer: coarse) {
+  input, select, textarea { font-size: max(16px, 1em) !important; }
+  textarea.zh { font-size: 17px !important; }
+}
