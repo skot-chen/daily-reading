@@ -26,5 +26,8 @@ for (const f of files) {
   if (f === "app.js") s = s.replace(/from "\.\/lib\.js"/g, `from "./lib.js?v=${v}"`);
   fs.writeFileSync(path.join(site, f), s);
 }
+// Home-screen install: manifest + icons (copied as they are).
+fs.copyFileSync(path.join(root, "manifest.webmanifest"), path.join(site, "manifest.webmanifest"));
+fs.cpSync(path.join(root, "icons"), path.join(site, "icons"), { recursive: true });
 fs.writeFileSync(path.join(site, ".nojekyll"), "");
 console.log("Built _site/ (" + files.length + " files)");
