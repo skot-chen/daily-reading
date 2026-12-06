@@ -58,6 +58,21 @@ export function parseTime(s) {
  * the text), Obsidian clipper notes ("[0:03](…&t=3s) text", "**0:03** text", "- 0:03 · text") and WebVTT/SRT cues.
  * @param {string} raw @returns {{t: number, text: string}[]} sorted by time, empty if nothing looked timed
  */
+/**
+ * Copying YouTube's new transcript panel (or clipping it with a selector) glues the screen-reader label to the text:
+ * "0:00" + "0秒钟" + "You know…", "1:05" + "1 minute, 5 seconds" + "will not…". Drop the label, but only when it says
+ * the same time as the timestamp, so real text such as "5 seconds later" stays.
+ * @param {string} s text after the timestamp  @param {number} t the timestamp in seconds
+ */
+function dropSpokenTime(s, t) {
+  const m = s.match(/^\s*((?:\d+\s*(?:hours?|minutes?|seconds?|小時|小时|分鐘|分钟|秒鐘|秒钟|秒)[,，\s]*)+)/i);
+  if (!m) return s;
+  let secs = 0;
+  for (const [, n, unit] of m[1].matchAll(/(\d+)\s*(hours?|minutes?|seconds?|小時|小时|分鐘|分钟|秒鐘|秒钟|秒)/gi)) {
+    secs += Number(n) * (/^(h|小)/i.test(unit) ? 3600 : /^(m|分)/i.test(unit) ? 60 : 1);
+  }
+  return secs === Math.floor(t) ? s.slice(m[0].length) : s;
+}
 export function parseTranscript(raw) {
   if (/-->/.test(String(raw || ""))) return parseCues(String(raw));
   const TS = /^\s*(?:[-*+]\s+)?(?:\*\*|\[|\()?\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s*(?:\*\*|\]|\))?(?:\([^)]*\))?\s*(?:-->\s*[\d:.,]+)?\s*[-–:·|]?\s*(.*)$/;
@@ -78,7 +93,7 @@ export function parseTranscript(raw) {
     const m = line.match(TS);
     const t = m ? parseTime(m[1].replace(",", ".")) : null;
     if (m && t != null) {
-      cur = { t, text: cleanCaption(m[2]) };
+      cur = { t, text: cleanCaption(dropSpokenTime(m[2], t)) };
       out.push(cur);
     } else if (cur) {
       cur.text = (cur.text + " " + cleanCaption(line)).trim();

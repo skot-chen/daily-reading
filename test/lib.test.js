@@ -239,3 +239,9 @@ https://buymeacoffee.com/englishwitheric
     [841, "Very cunning."],
   ]);
 });
+
+test("parseTranscript drops YouTube's spoken-time label glued to the text (new transcript panel)", () => {
+  const r = parseTranscript("## Transcript\n\n0:000秒钟You know that\n1:051分钟5秒钟will not, retorted\n9:009分钟Archaic.\n"
+    + "1:02:031小时2分钟3秒钟Later on\n0:077 secondspart 17\n1:121 minute, 12 secondsIntroduce\n0:305 seconds later she left");
+  assert.deepEqual(r.map((x) => x.text), ["You know that", "part 17", "5 seconds later she left", "will not, retorted", "Introduce", "Archaic.", "Later on"]);
+});
