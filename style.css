@@ -300,3 +300,15 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   input, select, textarea { font-size: max(16px, 1em) !important; }
   textarea.zh { font-size: 17px !important; }
 }
+
+/* 随手记 quick notes (Part page, under the steps) + 🔁 listen-again */
+.memo { margin: 0 0 12px; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.memo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
+.memo-head small { color: var(--muted); }
+.memo-head .btn { margin-left: auto; }
+textarea.memo-text { font: 16px/var(--lh) var(--sans); min-height: calc(var(--lh) * 2); }
+.againbtn { border: 1.5px dashed var(--muted); color: var(--muted); background: none; border-radius: 20px;
+  padding: 5px 12px; min-height: 44px; cursor: pointer; font-size: 14px; }
+.againbtn[aria-pressed=true] { border: 1.5px solid var(--blue); color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); font-weight: 600; }
+.rv-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.rv-modes .btn[aria-pressed=true] { background: var(--cover); color: var(--gold); border-color: var(--cover); font-weight: 600; }

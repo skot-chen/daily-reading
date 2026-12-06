@@ -239,7 +239,7 @@ function renderShelf() {
         return el("li", {}, el("a", { href: "#/v/" + p.video },
           el("span", { class: "pn" }, p.part ? "Part " + p.part : "Part ?"),
           el("span", { class: "pt" }, shortTitle(p.title) || p.video),
-          el("span", { class: "ps" }, s.cards + " 句 sentences · ", el("b", { class: "red" }, s.q + " ❓"), " · " + s.reviewed + " 已批改 reviewed · " + p.created)),
+          el("span", { class: "ps" }, s.cards + " 句 sentences · ", el("b", { class: "red" }, s.q + " ❓"), s.again ? " · " + s.again + " 🔁" : "", " · " + s.reviewed + " 已批改 reviewed · " + p.created)),
           el("button", { class: "delbtn", "aria-label": "从书架删除这一集 Remove this part from the shelf", title: "从书架删除这一集 Remove part",
             onclick: () => removePart(p) }, "✕"));
       })) : el("p", { class: "hint" }, gh.token ? "还没有内容。Nothing here yet — start a new part above." :
@@ -274,7 +274,7 @@ function renderPart(p) {
     listEl = el("div", { class: "cards" }), renderSummary(p));
   // Page links stay on the page (they are not part of the notes, so they never float with them).
   const links = el("div", { class: "page-links" },
-    el("p", { class: "back" }, el("a", { href: "#/" }, "← 书架 Shelf"), " · ", el("a", { href: "#/review/" + p.video }, "复习这一集 Review ❓")),
+    el("p", { class: "back" }, el("a", { href: "#/" }, "← 书架 Shelf"), " · ", el("a", { href: "#/review/" + p.video }, "复习这一集 Review ❓ 🔁")),
     el("p", { class: "back" }, el("button", { class: "btn sm danger", onclick: () => clearCards(p) }, "清空这一集的卡片 Clear all cards")));
   const setFloat = (on) => {
     store.set("float", on); floatBtn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -317,6 +317,7 @@ function renderPart(p) {
         el("li", {}, "听到难的句子，点 ", el("b", {}, "开始 Start"), "（视频继续播放）"),
         el("li", {}, "这句话说完，点 ", el("b", {}, "结束 End"), "（视频暂停）"),
         el("li", {}, "中间这一段就存成一张卡片。键盘：M")),
+      memoEl(p),
       el("div", { class: "row tools" }, back, theater, floatBtn, cleanBtn, subsBtn, alignBox)),
     split, notes, links);
   section.style.setProperty("--vcol", videoShare() + "%");
@@ -547,6 +548,25 @@ function removePart(p) {
   if (route().view === "shelf") render(); else location.hash = "#/";
   toast("已删除。Deleted.");
 }
+/** 随手记: one free notes box per Part for words/sentences jotted while listening; synced with the Part. */
+function memoEl(p) {
+  const ta = el("textarea", { class: "memo-text", rows: "2", placeholder: "边听边记：单词、句子… Jot words or sentences while you listen",
+    "aria-label": "随手记 Quick notes",
+    oninput: (e) => { p.memo = e.target.value; p.memoT = new Date().toISOString(); autosize(e.target); savePart(p); } });
+  ta.value = p.memo || "";
+  requestAnimationFrame(() => autosize(ta));
+  const stamp = el("button", { class: "btn sm", type: "button", title: "把视频现在的时间写进笔记 Put the video's current time into the notes",
+    onclick: () => {
+      const t = playerReady ? player.getCurrentTime() : 0;
+      const at = ta.selectionStart ?? ta.value.length;
+      const lineStart = at === 0 || ta.value[at - 1] === "\n";
+      ta.setRangeText((lineStart ? "" : "\n") + fmtTime(t) + " ", at, ta.selectionEnd ?? at, "end");
+      ta.focus(); ta.dispatchEvent(new Event("input"));
+    } }, "⏱ 插入时间 Add time");
+  return el("div", { class: "memo" },
+    el("div", { class: "memo-head" }, el("b", {}, "📝 随手记 Quick notes"), el("small", {}, "自动保存，会同步 Saved + synced"), stamp),
+    ta);
+}
 function renderCards(p) {
   listEl.replaceChildren(...(p.cards.length ? p.cards.map((c) => cardEl(p, c)) :
     [el("p", { class: "hint empty" }, "播放视频，不看字幕听。听不懂的地方点「标记 Mark」，这里会出现一张句子卡片。")]));
@@ -702,6 +722,9 @@ function cardEl(p, c) {
       el("button", { class: "markbtn", "aria-pressed": c.mark === "ok" ? "true" : "false",
         onclick: () => { c.mark = c.mark === "q" ? "ok" : "q"; touch(); node.replaceWith(cardEl(p, c)); } },
         c.mark === "q" ? "❓ 不确定 Not sure" : "✅ 懂了 Got it"),
+      el("button", { class: "againbtn", "aria-pressed": String(!!c.again), title: "下次再听这一段 Listen to this again later",
+        onclick: (e) => { if (c.again) delete c.again; else c.again = true; touch(); e.currentTarget.setAttribute("aria-pressed", String(!!c.again)); } },
+        "🔁 再听 Again"),
       el("button", { class: "delbtn", "aria-label": "删除这张卡片 Delete this card", title: "删除 Delete", onclick: () => {
         if (!confirm("删除这张卡片？Delete this card?\n" + fmtTime(c.start) + "–" + fmtTime(c.end) + (c.en ? "  " + c.en.slice(0, 60) : ""))) return;
         if (rec && rec.id === c.id) { rec = null; clearInterval(recTimer); drawRecBtn(); }
@@ -767,16 +790,22 @@ function renderSummary(p) {
 
 // ---------- review mode (phone friendly) ----------
 function renderReview(only) {
+  const again = store.get("rvMode", "q") === "again";
   const pool = sortedParts().filter((p) => !only || p.video === only)
-    .flatMap((p) => p.cards.filter((c) => c.mark === "q").map((c) => ({ p, c })));
+    .flatMap((p) => p.cards.filter((c) => again ? c.again : c.mark === "q").map((c) => ({ p, c })));
+  const modes = el("div", { class: "rv-modes", role: "group", "aria-label": "复习哪些句子 Which sentences" },
+    [["q", "❓ 没懂的 Not sure"], ["again", "🔁 再听的 Listen again"]].map(([m, label]) =>
+      el("button", { class: "btn sm", "aria-pressed": String((m === "again") === again),
+        onclick: () => { store.set("rvMode", m); render(); } }, label)));
   const sel = el("select", { "aria-label": "Which part 哪一集", onchange: (e) => { location.hash = "#/review" + (e.target.value ? "/" + e.target.value : ""); } },
     el("option", { value: "" }, "全部 All parts"),
     sortedParts().map((p) => el("option", { value: p.video, selected: p.video === only }, p.part ? "Part " + p.part : shortTitle(p.title) || p.video)));
   const host = el("div", { class: "player-host small" });
   const box = el("div", { class: "rv" });
-  $app.append(el("section", { class: "page review-page" }, el("h2", {}, "复习 Review ❓"), sel, host, box));
+  $app.append(el("section", { class: "page review-page" }, el("h2", {}, "复习 Review"), modes, sel, host, box));
   if (!pool.length) {
-    box.append(el("p", { class: "hint" }, "没有 ❓ 句子。No ❓ sentences here — great!"));
+    box.append(el("p", { class: "hint" }, again ? "没有 🔁 句子。在卡片上点「🔁 再听」，它就会出现在这里。No 🔁 sentences yet."
+      : "没有 ❓ 句子。No ❓ sentences here — great!"));
     return;
   }
   let i = 0, step = 0;
@@ -785,7 +814,7 @@ function renderReview(only) {
     if (!player) showVideo(p.video, host);
     else if (currentVideo !== p.video && playerReady) { player.cueVideoById(p.video); currentVideo = p.video; }
     const play = (rate) => playRange(p.video, c.start, c.end, rate);
-    const done = () => box.replaceChildren(el("p", { class: "hint" }, "复习完了！没有剩下的 ❓ 句子。All done — no ❓ left."));
+    const done = () => box.replaceChildren(el("p", { class: "hint" }, again ? "听完了！没有剩下的 🔁 句子。All done — no 🔁 left." : "复习完了！没有剩下的 ❓ 句子。All done — no ❓ left."));
     box.replaceChildren(...[
       el("p", { class: "rv-count" }, (i + 1) + " / " + pool.length + " · " + (p.part ? "Part " + p.part : "") + " · " + fmtTime(c.start)),
       el("div", { class: "actions big" },
@@ -798,12 +827,14 @@ function renderReview(only) {
       el("div", { class: "actions" },
         el("button", { class: "btn", disabled: i === 0, onclick: () => { i--; step = 0; show(); } }, "← 上一句"),
         el("button", { class: "btn", onclick: () => {
-          c.mark = "ok"; c.t = new Date().toISOString(); savePart(p); toast("改成 ✅ 了。Marked as got it.");
+          if (again) { delete c.again; toast("取消了 🔁。Removed from listen again."); }
+          else { c.mark = "ok"; toast("改成 ✅ 了。Marked as got it."); }
+          c.t = new Date().toISOString(); savePart(p);
           pool.splice(i, 1); step = 0;
           if (!pool.length) return done();
           if (i >= pool.length) i = pool.length - 1;
           show();
-        } }, "✅ 懂了 Got it"),
+        } }, again ? "✔ 听好了 Done" : "✅ 懂了 Got it"),
         el("button", { class: "btn primary", onclick: () => { if (i < pool.length - 1) { i++; step = 0; show(); } else toast("这是最后一句。That was the last one."); } }, "下一句 Next →")),
     ].filter(Boolean));
     const det = box.querySelector("details.review"); if (det) det.open = true;

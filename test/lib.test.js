@@ -111,8 +111,24 @@ test("merge: a card edited after its deletion comes back", () => {
 
 test("partStats", () => {
   const p = newPart("hUVab77Hrao", 14, "", T("00"));
-  p.cards = [newCard(1, T("00"), "a"), { ...newCard(9, T("00"), "b"), mark: "ok", review: { ref: "r" } }];
-  assert.deepEqual(partStats(p), { cards: 2, q: 1, reviewed: 1 });
+  p.cards = [newCard(1, T("00"), "a"), { ...newCard(9, T("00"), "b"), mark: "ok", again: true, review: { ref: "r" } }];
+  assert.deepEqual(partStats(p), { cards: 2, q: 1, again: 1, reviewed: 1 });
+});
+
+test("merge: quick notes (memo) — the newer memo edit wins, even if the other side changed cards later", () => {
+  const a = newPart("hUVab77Hrao", 14, "", T("00"));
+  a.cards = [newCard(5, T("01"), "x")];
+  const b = structuredClone(a);
+  a.memo = "0:35 tornado"; a.memoT = T("20").toISOString(); a.updated = T("20").toISOString();
+  b.cards[0] = { ...b.cards[0], again: true, t: T("30").toISOString() }; b.updated = T("30").toISOString();
+  for (const m of [mergeParts(a, b), mergeParts(b, a)]) {
+    assert.equal(m.memo, "0:35 tornado");
+    assert.equal(m.memoT, a.memoT);
+    assert.equal(m.cards[0].again, true);
+  }
+  const c = { ...structuredClone(a), memo: "", memoT: T("40").toISOString() }; // cleared later → stays cleared
+  assert.equal(mergeParts(a, c).memo, "");
+  assert.equal("memo" in mergeParts(b, structuredClone(b)), false);
 });
 
 test("validatePart", () => {
@@ -131,6 +147,12 @@ test("validatePart", () => {
   assert.ok(errs.some((e) => e.includes("review.ref")));
   assert.ok(errs.some((e) => e.includes("review.t")));
   assert.ok(errs.some((e) => e.includes("summary.t")));
+  const q = newPart("hUVab77Hrao", 14, "", T("00"));
+  q.cards = [{ ...newCard(5, T("00"), "a"), again: true }];
+  q.memo = "words"; q.memoT = T("01").toISOString();
+  assert.deepEqual(validatePart(q), []);
+  q.cards[0].again = "yes"; delete q.memoT;
+  assert.deepEqual(validatePart(q).length, 2);
   assert.deepEqual(validatePart({ version: 1, video: "bad", part: 0, cards: [], updated: T("00").toISOString() }).length, 2);
 });
 

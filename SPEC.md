@@ -60,6 +60,12 @@ down, and the learner reviews ❓ sentences on the phone on the way to work.
 2. I can switch a card to ✅ from review mode.
 3. Works at 375 px width with no horizontal scroll; buttons ≥ 44 px tall.
 
+
+### F11 Quick notes + listen again (2026-12-06)
+1. Part page, under the steps: **📝 随手记 Quick notes** box (one per Part), typed while the video plays; **⏱ 插入时间 Add time** writes the video's current time at the cursor (new line). Saved and synced with the Part.
+2. Every card has **🔁 再听 Again** (independent of ❓/✅). The shelf shows the 🔁 count.
+3. Review page: **❓ 没懂的 / 🔁 再听的** switch (remembered). In 🔁 mode the done button is **✔ 听好了 Done** and only removes 🔁.
+
 ### F8 Mac AI protocol
 1. `AGENTS.md` tells any AI how to: read a Part file, add `review` to each card and `summary` to the Part, push, and write an Obsidian note to `Clippings/Eric-note/翻译/Part N.md` — never touching the learner's own text.
 2. `npm run check` validates any Part JSON in a given folder (`node scripts/validate.mjs <dir>`) so the AI can check before pushing.
@@ -77,7 +83,7 @@ down, and the learner reviews ❓ sentences on the phone on the way to work.
                "review": { "ref": "参考翻译", "verdict": "ok|close|wrong", "note": "一句话", "point": "难点", "t": "..." } } ],
   "summary": { "stuck": "主要卡在…", "patterns": ["句型 —— 中文 —— 原句"], "next": "下次注意…", "t": "..." } }
 ```
-`mark`: `"ok"` ✅ or `"q"` ❓. `review`/`summary` are written only by the AI. Browser keeps a localStorage copy (`dr.*`).
+`mark`: `"ok"` ✅ or `"q"` ❓. Optional card `again: true` (🔁 listen again). Optional Part `memo` (随手记 text) + `memoT` (its last edit; the newer memo wins on merge). `review`/`summary` are written only by the AI. Browser keeps a localStorage copy (`dr.*`).
 
 ## Stack + why
 Static site, **zero dependencies** (plain HTML/CSS/JS, YouTube IFrame API, GitHub Contents API) — same proven pattern as

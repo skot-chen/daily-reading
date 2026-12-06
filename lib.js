@@ -3,10 +3,10 @@
 
 /**
  * @typedef {{ ref?: string, verdict?: "ok"|"close"|"wrong", note?: string, point?: string, t?: string }} Review
- * @typedef {{ id: string, start: number, end: number, en: string, zh: string, mark: "ok"|"q", t: string, review?: Review }} Card
+ * @typedef {{ id: string, start: number, end: number, en: string, zh: string, mark: "ok"|"q", again?: boolean, t: string, review?: Review }} Card
  * @typedef {{ stuck?: string, patterns?: string[], next?: string, t?: string }} Summary
  * @typedef {{ version: 1, video: string, part: number|null, title: string, created: string, updated: string,
- *   cards: Card[], deleted?: Record<string,string>, summary?: Summary }} Part
+ *   cards: Card[], deleted?: Record<string,string>, summary?: Summary, memo?: string, memoT?: string }} Part
  */
 
 /** @param {string} s @returns {string|null} 11-char YouTube video id */
@@ -239,6 +239,8 @@ export function mergeParts(a, b) {
   const out = { ...base, cards, updated: newer(b.updated, a.updated) ? b.updated : a.updated };
   if (Object.keys(deleted).length) out.deleted = deleted; else delete out.deleted;
   if (summary) out.summary = summary; else delete out.summary;
+  const memo = newer(b.memoT, a.memoT) ? b : a; // the quick-notes box: the newer edit wins on its own time
+  if (memo.memoT) { out.memo = memo.memo || ""; out.memoT = memo.memoT; } else { delete out.memo; delete out.memoT; }
   return out;
 }
 
@@ -247,7 +249,7 @@ function isIso(s) { return typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(
 
 /** Counts for the shelf. @param {Part} p */
 export function partStats(p) {
-  return { cards: p.cards.length, q: p.cards.filter((c) => c.mark === "q").length,
+  return { cards: p.cards.length, q: p.cards.filter((c) => c.mark === "q").length, again: p.cards.filter((c) => c.again).length,
     reviewed: p.cards.filter((c) => c.review && c.review.ref).length };
 }
 
@@ -274,6 +276,7 @@ export function validatePart(p) {
     if (!(typeof c.start === "number" && typeof c.end === "number" && c.end > c.start && c.start >= 0)) errs.push(w + " start/end invalid");
     if (typeof c.en !== "string" || typeof c.zh !== "string") errs.push(w + " en/zh must be strings");
     if (c.mark !== "ok" && c.mark !== "q") errs.push(w + ".mark must be ok or q");
+    if (c.again != null && typeof c.again !== "boolean") errs.push(w + ".again must be true or false");
     if (!isIso(c.t)) errs.push(w + ".t must be an ISO time like 2026-11-14T09:30:00Z");
     if (c.review != null) {
       if (typeof c.review !== "object") errs.push(w + ".review must be an object");
@@ -291,6 +294,8 @@ export function validatePart(p) {
       if (!isIso(p.summary.t)) errs.push("summary.t must be an ISO time like 2026-11-14T09:30:00Z");
     }
   }
+  if (p.memo != null && typeof p.memo !== "string") errs.push("memo must be a string");
+  if (p.memo != null && !isIso(p.memoT)) errs.push("memoT must be an ISO time like 2026-11-14T09:30:00Z");
   if (!isIso(p.updated)) errs.push("updated must be an ISO time like 2026-11-14T09:30:00Z");
   return errs;
 }

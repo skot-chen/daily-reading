@@ -72,7 +72,8 @@ When the learner says **"批改 Part N"** (review Part N), do the steps below.
 8. Tell the learner in 2–3 Chinese sentences: how many cards reviewed, the main sticking point, where the note is.
 
 ## Rules (do not break)
-- **Never change the learner's own fields**: `en`, `zh`, `mark`, `start`, `end`, `t`, `id`, `deleted`. Never delete cards.
+- **Never change the learner's own fields**: `en`, `zh`, `mark`, `again`, `start`, `end`, `t`, `id`, `deleted`, and the Part's `memo`/`memoT`. Never delete cards.
+- The Part's `memo` is the learner's 随手记 (words/sentences jotted while listening, lines may start with a time like `3:05`). Read it; if it has words or phrases they wrote down, explain the hard ones briefly in `summary.next` or the matching card's `point`.
 - Only add/replace `review` on cards, `summary` and `updated` on the Part.
 - Keep valid UTF-8 JSON, 2-space indent, the same field names. `review.t` and `summary.t` = when you wrote them.
 - Never copy whole subtitles into the repo or the note — only the sentences already in the file.
@@ -87,4 +88,4 @@ When the learner says **"批改 Part N"** (review Part N), do the steps below.
   "deleted": { "c_old123": "2026-11-14T09:11:00.000Z" },
   "summary": { "…": "…" } }
 ```
-`start`/`end` are seconds in the video. `mark`: `"q"` = ❓ not sure, `"ok"` = ✅ got it.
+`start`/`end` are seconds in the video. `mark`: `"q"` = ❓ not sure, `"ok"` = ✅ got it. Optional `again: true` = 🔁 the learner wants to listen to it again.
