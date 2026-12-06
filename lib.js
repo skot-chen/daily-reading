@@ -89,7 +89,7 @@ export function parseTranscript(raw) {
     if (/^(#{1,6}\s|---+$|___+$)/.test(line)) { cur = null; continue; }
     if (!line || /^WEBVTT/i.test(line) || /^\d+$/.test(line) || /^(Kind|Language|NOTE)\b/.test(line)) continue;
     // YouTube adds spoken-time labels for screen readers: "3 seconds", "1 minute, 5 seconds", "1分钟5秒钟".
-    if (/^(\d+\s*(hours?|minutes?|seconds?)[,\s]*)+$/i.test(line) || /^(\d+\s*(小时|分钟|秒钟?)\s*)+$/.test(line)) continue;
+    if (/^(\d+\s*(hours?|minutes?|seconds?)[,\s]*)+$/i.test(line) || /^(\d+\s*(小時|小时|分鐘|分钟|秒鐘|秒钟|秒)[,，\s]*)+$/.test(line)) continue;
     const m = line.match(TS);
     const t = m ? parseTime(m[1].replace(",", ".")) : null;
     if (m && t != null) {

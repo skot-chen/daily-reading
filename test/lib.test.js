@@ -245,3 +245,18 @@ test("parseTranscript drops YouTube's spoken-time label glued to the text (new t
     + "1:02:031小时2分钟3秒钟Later on\n0:077 secondspart 17\n1:121 minute, 12 secondsIntroduce\n0:305 seconds later she left");
   assert.deepEqual(r.map((x) => x.text), ["You know that", "part 17", "5 seconds later she left", "will not, retorted", "Introduce", "Archaic.", "Later on"]);
 });
+
+test("parseTranscript reads every transcript shape the learner pastes", () => {
+  const want = [{ t: 0, text: "You know that" }, { t: 65, text: "will not, retorted" }];
+  // Obsidian clip, old style
+  assert.deepEqual(parseTranscript("## Transcript\n\n**0:00** · You know that\n**1:05** · will not, retorted"), want);
+  // Obsidian clip with the selector template (label glued on), Simplified and Traditional
+  assert.deepEqual(parseTranscript("0:000秒钟You know that\n1:051分钟5秒钟will not, retorted"), want);
+  assert.deepEqual(parseTranscript("0:000秒鐘You know that\n1:051分鐘5秒鐘will not, retorted"), want);
+  // Copied straight from YouTube's transcript panel: time, label and text on their own lines
+  assert.deepEqual(parseTranscript("0:00\n0秒钟\nYou know that\n1:05\n1分钟5秒钟\nwill not, retorted"), want);
+  assert.deepEqual(parseTranscript("0:00\n0秒\nYou know that\n1:05\n1分鐘5秒\nwill not, retorted"), want);
+  assert.deepEqual(parseTranscript("0:00\n0 seconds\nYou know that\n1:05\n1 minute, 5 seconds\nwill not, retorted"), want);
+  // Text without any times cannot be matched to cards
+  assert.deepEqual(parseTranscript("You know that\nwill not, retorted"), []);
+});

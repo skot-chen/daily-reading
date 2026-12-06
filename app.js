@@ -568,7 +568,7 @@ function importSubs(video) {
     const preview = () => {
       const subs = parseTranscript(ta.value);
       msg.textContent = !ta.value.trim() ? "" : subs.length ? "✓ 识别到 " + subs.length + " 句，最后一句在 " + fmtTime(subs[subs.length - 1].t) + "。Found " + subs.length + " lines."
-        : "✗ 没找到时间（如 0:03）。请复制带时间的字幕。No timestamps found.";
+        : "✗ 没找到时间（如 0:03）。只有文字、没有时间的字幕没法对上卡片：请从 YouTube 右边的转写稿复制，或用带时间的 Obsidian 剪藏。No timestamps found.";
     };
     ta.addEventListener("input", preview);
     const d = el("dialog", { class: "ask subs-dlg", "aria-labelledby": "subs-title" },
