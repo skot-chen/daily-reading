@@ -161,7 +161,7 @@ body.wide .wrap, body.wide .cover-in { max-width: none; } /* practice page uses 
 @media (min-width: 1100px) {
   .page.part { display: grid; grid-template-columns: minmax(0, var(--vcol, 62%)) 18px minmax(300px, 1fr); gap: 0 10px; align-items: start; }
   .page.part .part-head { grid-column: 1 / -1; }
-  .page.part .stage { position: sticky; top: 12px; }
+  /* stage is not sticky: it can be taller than the screen and then hid its own bottom + covered the text below */
   .page.part .player-host { margin: 0 0 12px; }
   .page.part.theater { grid-template-columns: minmax(0, 1fr); }
   .page.part.theater .stage { position: static; }
@@ -383,7 +383,7 @@ textarea.jot-input { flex: 1 1 200px; font: 16px/1.5 var(--sans); min-height: 36
   .page.part.floating .nb-bar .when-float { display: inline-flex; align-items: center; }
   .page.part .notes.notebook { display: flex; flex-direction: column; min-height: 0; }
   .page.part .notes .nb-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .page.part .notes .nb-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -12px; padding: 0 12px; }
+  .page.part .notes .nb-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
   /* small video: right column, stays in view */
   .page.part:not(.theater):not(.floating) .notes { position: sticky; top: 12px; height: calc(100vh - 24px); }
   /* big video: in the free side (JS sets the box), or under the video as wide as the video */
@@ -392,8 +392,12 @@ textarea.jot-input { flex: 1 1 200px; font: 16px/1.5 var(--sans); min-height: 36
   .page.part.theater.nb-below .notes { width: var(--nb-w); margin: 12px 0 0 var(--nb-left); height: calc(100vh - 24px); }
   /* floating: the same notebook as one window */
   .page.part.floating .notes.notebook { overflow: hidden; padding: 0 12px 10px; }
-  .page.part.floating .notes .nb-bar { margin: 0 -12px 8px; padding: 2px 8px; border-bottom: 0; }
+  /* floating bar: row 1 = wide drag strip + buttons, row 2 = tabs; wraps instead of overlapping when the window is narrow */
+  .page.part.floating .notes .nb-bar { margin: 0 -12px 8px; padding: 2px 8px; border-bottom: 0; flex-wrap: wrap; }
+  .page.part.floating .nb-bar .btn { white-space: nowrap; flex: none; }
+  .page.part.floating .nb-tabs { order: 2; flex: 1 1 100%; overflow-x: auto; }
   .page.part.floating .nb-tab { color: var(--gold-soft); }
   .page.part.floating .nb-tab[aria-selected=true] { color: var(--gold); border-bottom-color: var(--gold); }
-  .page.part.floating .nb-grip { display: inline; color: var(--gold-soft); }
+  .page.part.floating .nb-grip { display: flex; align-items: center; flex: 1 1 auto; min-width: 64px; min-height: 36px;
+    color: var(--gold-soft); font: 400 12px var(--sans); white-space: nowrap; overflow: hidden; }
 }
