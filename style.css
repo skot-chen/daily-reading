@@ -217,7 +217,7 @@ dialog.ask p { margin: 4px 0; font-size: 15px; }
     margin: 0 -16px 10px; padding: 6px 8px 6px 14px; background: var(--cover); color: var(--gold); cursor: move;
     font: 600 15px var(--serif); user-select: none; touch-action: none; }
   .float-bar small { flex: 1; font: 400 12px var(--sans); color: var(--gold-soft); }
-  .float-bar .btn { color: var(--gold); border-color: var(--gold); min-height: 36px; }
+  .page.part.floating .float-bar .btn { color: var(--gold); border-color: var(--gold); min-height: 36px; } /* only on the dark floating bar; docked = normal ink button */
   .notes.dragging { opacity: .92; cursor: move; }
 }
 
