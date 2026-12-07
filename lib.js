@@ -5,8 +5,10 @@
  * @typedef {{ ref?: string, verdict?: "ok"|"close"|"wrong", note?: string, point?: string, t?: string }} Review
  * @typedef {{ id: string, start: number, end: number, en: string, zh: string, mark: "ok"|"q", again?: boolean, t: string, review?: Review }} Card
  * @typedef {{ stuck?: string, patterns?: string[], next?: string, t?: string }} Summary
+ * @typedef {{ note?: string, t?: string }} JotAI
+ * @typedef {{ id: string, kind: "w"|"s"|"p", text: string, mean?: string, at?: number, end?: number, card?: string, t: string, ai?: JotAI }} Jot
  * @typedef {{ version: 1, video: string, part: number|null, title: string, created: string, updated: string,
- *   cards: Card[], deleted?: Record<string,string>, summary?: Summary, memo?: string, memoT?: string }} Part
+ *   cards: Card[], deleted?: Record<string,string>, summary?: Summary, memo?: string, memoT?: string, jots?: Jot[] }} Part
  */
 
 /** @param {string} s @returns {string|null} 11-char YouTube video id */
@@ -198,6 +200,29 @@ function round1(n) { return Math.round(n * 10) / 10; }
 /** @param {Card[]} cards */
 export function sortCards(cards) { return cards.slice().sort((a, b) => a.start - b.start || a.id.localeCompare(b.id)); }
 
+/** 随手记 entries in video order (no time → last), then by when they were written. @param {Jot[]} jots */
+export function sortJots(jots) {
+  const at = (/** @type {Jot} */ j) => typeof j.at === "number" ? j.at : Infinity;
+  return jots.slice().sort((a, b) => at(a) - at(b) || ms(a.t) - ms(b.t) || a.id.localeCompare(b.id));
+}
+
+/** A word note "tornado 龙卷风" / "tornado = 龙卷风" / "tornado: 龙卷风" → { text: "tornado", mean: "龙卷风" }.
+ * @param {string} raw @returns {{ text: string, mean: string }} */
+export function splitWord(raw) {
+  const s = String(raw || "").trim().replace(/\s+/g, " ");
+  let m = s.match(/^(.+?)\s*(?:=|：|:|—|–| - )\s*(.+)$/);
+  if (!m) m = s.match(/^([^㐀-鿿]*[A-Za-z][^㐀-鿿]*?)\s+([㐀-鿿].*)$/);
+  return m ? { text: m[1].trim(), mean: m[2].trim() } : { text: s, mean: "" };
+}
+
+/** Which part of the video a 随手记 entry is about: words/sentences end at `at` (written right after hearing them),
+ * paragraphs run from `at` (started typing) to `end` (saved). @param {Jot} j @returns {{ start: number, end: number }|null} */
+export function jotRange(j) {
+  if (typeof j.at !== "number") return null;
+  if (j.kind === "p" && typeof j.end === "number" && j.end > j.at) return clampRange(j.at - 1, j.end + 1);
+  return clampRange(j.at - (j.kind === "w" ? 4 : 7), j.at + 1);
+}
+
 /** Remove a card and remember the deletion so sync doesn't bring it back. @param {Part} p @param {string} id @param {Date} now */
 export function deleteCard(p, id, now) {
   p.cards = p.cards.filter((c) => c.id !== id);
@@ -235,10 +260,21 @@ export function mergeParts(a, b) {
   }
   const cards = sortCards([...byId.values()].filter((c) => !(deleted[c.id] && !newer(c.t, deleted[c.id]))));
   const summary = pickAI(a.summary, b.summary);
+  /** @type {Map<string, Jot>} */
+  const jotById = new Map();
+  for (const j of [...(a.jots || []), ...(b.jots || [])]) {
+    const prev = jotById.get(j.id);
+    if (!prev) { jotById.set(j.id, j); continue; }
+    const win = newer(j.t, prev.t) ? j : prev, lose = win === j ? prev : j;
+    const ai = pickAI(win.ai, lose.ai);
+    jotById.set(j.id, ai ? { ...win, ai } : { ...win });
+  }
+  const jots = sortJots([...jotById.values()].filter((j) => !(deleted[j.id] && !newer(j.t, deleted[j.id]))));
   /** @type {Part} */
   const out = { ...base, cards, updated: newer(b.updated, a.updated) ? b.updated : a.updated };
   if (Object.keys(deleted).length) out.deleted = deleted; else delete out.deleted;
   if (summary) out.summary = summary; else delete out.summary;
+  if (jots.length) out.jots = jots; else delete out.jots;
   const memo = newer(b.memoT, a.memoT) ? b : a; // the quick-notes box: the newer edit wins on its own time
   if (memo.memoT) { out.memo = memo.memo || ""; out.memoT = memo.memoT; } else { delete out.memo; delete out.memoT; }
   return out;
@@ -249,7 +285,7 @@ function isIso(s) { return typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(
 
 /** Counts for the shelf. @param {Part} p */
 export function partStats(p) {
-  return { cards: p.cards.length, q: p.cards.filter((c) => c.mark === "q").length, again: p.cards.filter((c) => c.again).length,
+  return { cards: p.cards.length, q: p.cards.filter((c) => c.mark === "q").length, again: p.cards.filter((c) => c.again).length, jots: (p.jots || []).length,
     reviewed: p.cards.filter((c) => c.review && c.review.ref).length };
 }
 
@@ -293,6 +329,21 @@ export function validatePart(p) {
       if (p.summary.patterns && !Array.isArray(p.summary.patterns)) errs.push("summary.patterns must be an array");
       if (!isIso(p.summary.t)) errs.push("summary.t must be an ISO time like 2026-11-14T09:30:00Z");
     }
+  }
+  if (p.jots != null) {
+    if (!Array.isArray(p.jots)) errs.push("jots must be an array");
+    else p.jots.forEach((/** @type {any} */ j, /** @type {number} */ i) => {
+      const w = "jots[" + i + "]";
+      if (!j || typeof j.id !== "string" || !j.id) { errs.push(w + ".id missing"); return; }
+      if (ids.has(j.id)) errs.push(w + ".id duplicate " + j.id);
+      ids.add(j.id);
+      if (!["w", "s", "p"].includes(j.kind)) errs.push(w + ".kind must be w, s or p");
+      if (typeof j.text !== "string") errs.push(w + ".text must be a string");
+      if (j.at != null && !(typeof j.at === "number" && j.at >= 0)) errs.push(w + ".at must be seconds >= 0");
+      if (j.end != null && typeof j.end !== "number") errs.push(w + ".end must be seconds");
+      if (!isIso(j.t)) errs.push(w + ".t must be an ISO time like 2026-11-14T09:30:00Z");
+      if (j.ai != null && (typeof j.ai !== "object" || !isIso(j.ai.t))) errs.push(w + ".ai.t must be an ISO time like 2026-11-14T09:30:00Z");
+    });
   }
   if (p.memo != null && typeof p.memo !== "string") errs.push("memo must be a string");
   if (p.memo != null && !isIso(p.memoT)) errs.push("memoT must be an ISO time like 2026-11-14T09:30:00Z");

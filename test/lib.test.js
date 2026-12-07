@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseVideoId, partFromTitle, fmtTime, parseTime, newPart, newCard, clampRange, deleteCard, mergeParts, partStats, validatePart }
+import { parseVideoId, partFromTitle, fmtTime, parseTime, newPart, newCard, clampRange, deleteCard, mergeParts, partStats, validatePart, splitWord, jotRange, sortJots }
   from "../lib.js";
 
 const T = (s) => new Date("2026-11-14T10:00:" + s + "Z");
@@ -112,7 +112,7 @@ test("merge: a card edited after its deletion comes back", () => {
 test("partStats", () => {
   const p = newPart("hUVab77Hrao", 14, "", T("00"));
   p.cards = [newCard(1, T("00"), "a"), { ...newCard(9, T("00"), "b"), mark: "ok", again: true, review: { ref: "r" } }];
-  assert.deepEqual(partStats(p), { cards: 2, q: 1, again: 1, reviewed: 1 });
+  assert.deepEqual(partStats(p), { cards: 2, q: 1, again: 1, jots: 0, reviewed: 1 });
 });
 
 test("merge: quick notes (memo) — the newer memo edit wins, even if the other side changed cards later", () => {
@@ -281,4 +281,40 @@ test("parseTranscript reads every transcript shape the learner pastes", () => {
   assert.deepEqual(parseTranscript("0:00\n0 seconds\nYou know that\n1:05\n1 minute, 5 seconds\nwill not, retorted"), want);
   // Text without any times cannot be matched to cards
   assert.deepEqual(parseTranscript("You know that\nwill not, retorted"), []);
+});
+
+test("随手记: splitWord separates the word from its meaning", () => {
+  assert.deepEqual(splitWord("tornado 龙卷风"), { text: "tornado", mean: "龙卷风" });
+  assert.deepEqual(splitWord("  tornado = 龙卷风 "), { text: "tornado", mean: "龙卷风" });
+  assert.deepEqual(splitWord("hold on to： 抓紧"), { text: "hold on to", mean: "抓紧" });
+  assert.deepEqual(splitWord("make up: invent"), { text: "make up", mean: "invent" });
+  assert.deepEqual(splitWord("tornado"), { text: "tornado", mean: "" });
+  assert.deepEqual(splitWord("龙卷风"), { text: "龙卷风", mean: "" });
+});
+
+test("随手记: jotRange plays the bit just before a word/sentence, or the whole paragraph", () => {
+  assert.deepEqual(jotRange({ id: "a", kind: "w", text: "x", at: 65, t: "" }), { start: 61, end: 66 });
+  assert.deepEqual(jotRange({ id: "a", kind: "s", text: "x", at: 3, t: "" }), { start: 0, end: 4 });
+  assert.deepEqual(jotRange({ id: "a", kind: "p", text: "x", at: 250, end: 272, t: "" }), { start: 249, end: 273 });
+  assert.equal(jotRange({ id: "a", kind: "w", text: "x", t: "" }), null);
+});
+
+test("随手记: jots merge per entry (newer edit wins, deletions win, AI note kept), sorted by video time", () => {
+  const a = newPart("hUVab77Hrao", 14, "", T("00"));
+  a.jots = [{ id: "j1", kind: "w", text: "tornado", at: 65, t: T("01").toISOString() },
+    { id: "j2", kind: "s", text: "over the rainbow", at: 30, t: T("02").toISOString() }];
+  const b = structuredClone(a);
+  b.jots[0] = { ...b.jots[0], ai: { note: "龙卷风", t: T("03").toISOString() } };
+  a.jots[0] = { ...a.jots[0], mean: "龙卷风", t: T("05").toISOString() };
+  b.jots.push({ id: "j3", kind: "p", text: "para", t: T("04").toISOString() });
+  b.deleted = { j2: T("06").toISOString() };
+  for (const m of [mergeParts(a, b), mergeParts(b, a)]) {
+    assert.deepEqual(m.jots.map((j) => j.id), ["j1", "j3"]);
+    assert.equal(m.jots[0].mean, "龙卷风");
+    assert.equal(m.jots[0].ai.note, "龙卷风");
+  }
+  assert.deepEqual(sortJots([{ id: "x", kind: "w", text: "", t: T("01").toISOString() }, { id: "y", kind: "w", text: "", at: 5, t: T("09").toISOString() }]).map((j) => j.id), ["y", "x"]);
+  assert.deepEqual(validatePart(mergeParts(a, b)), []);
+  const bad = { ...structuredClone(a), jots: [{ id: "j1", kind: "x", text: 3, at: -1, t: "no" }] };
+  assert.equal(validatePart(bad).length, 4);
 });

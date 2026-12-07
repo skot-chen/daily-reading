@@ -61,10 +61,12 @@ down, and the learner reviews ❓ sentences on the phone on the way to work.
 3. Works at 375 px width with no horizontal scroll; buttons ≥ 44 px tall.
 
 
-### F11 Quick notes + listen again (2026-12-06)
-1. Part page, under the steps: **📝 随手记 Quick notes** box (one per Part), typed while the video plays; **⏱ 插入时间 Add time** writes the video's current time at the cursor (new line). Saved and synced with the Part.
-2. Every card has **🔁 再听 Again** (independent of ❓/✅). The shelf shows the 🔁 count.
-3. Review page: **❓ 没懂的 / 🔁 再听的** switch (remembered). In 🔁 mode the done button is **✔ 听好了 Done** and only removes 🔁.
+### F11 Quick notes + listen again (2026-12-06, v2 2026-12-07)
+1. **📝 随手记 Quick notes** (one per Part), docked under the steps. Each note is one entry of a kind chosen with **词 / 句 / 段**; ⏎ saves (Shift+⏎ = new line, IME composing is ignored). Words: `tornado 龙卷风` / `tornado = 龙卷风` splits into word + meaning and shows as green tags; sentences: line with a blue bar; paragraphs: tinted block. Filter **全部 / 单词 / 句子 / 段落** with counts (remembered). ✎ edit, ✕ delete (confirm).
+2. Each note records the video time when typing began (paragraphs also when saved). **▶ 0:13** replays the bit before a word (4 s) / sentence (7 s), or the paragraph's whole range. Sentences have **→ 变成卡片 Card** (a card over that range, text as English, or Chinese if it has no Latin letters); then **✓ 已是卡片**.
+3. Wide screens: **🗗 浮动 Float** makes 随手记 a floating window like my notes (drag by bar, resize corner, **放回 Dock**, remembered). Dragging snaps (14 px) to window edges and to the other window. **▤ 排整齐** stacks the floating windows in the bigger free side beside the video (notes 60 % on top, 随手记 40 %). **— / ＋** folds a window to its bar (remembered); folded ones take only bar height when arranging. Phones: no floating, docked only.
+4. Every card has **🔁 再听 Again** (independent of ❓/✅). The shelf shows 🔁 and 📝 counts.
+5. Review page: **❓ 没懂的 / 🔁 再听的** switch (remembered). In 🔁 mode the done button is **✔ 听好了 Done** and only removes 🔁.
 
 ### F8 Mac AI protocol
 1. `AGENTS.md` tells any AI how to: read a Part file, add `review` to each card and `summary` to the Part, push, and write an Obsidian note to `Clippings/Eric-note/翻译/Part N.md` — never touching the learner's own text.
@@ -83,7 +85,7 @@ down, and the learner reviews ❓ sentences on the phone on the way to work.
                "review": { "ref": "参考翻译", "verdict": "ok|close|wrong", "note": "一句话", "point": "难点", "t": "..." } } ],
   "summary": { "stuck": "主要卡在…", "patterns": ["句型 —— 中文 —— 原句"], "next": "下次注意…", "t": "..." } }
 ```
-`mark`: `"ok"` ✅ or `"q"` ❓. Optional card `again: true` (🔁 listen again). Optional Part `memo` (随手记 text) + `memoT` (its last edit; the newer memo wins on merge). `review`/`summary` are written only by the AI. Browser keeps a localStorage copy (`dr.*`).
+`mark`: `"ok"` ✅ or `"q"` ❓. Optional card `again: true` (🔁 listen again). Optional Part `jots` (随手记 entries `{ id, kind: w|s|p, text, mean?, at?, end?, card?, t, ai? }`, merged per id like cards; `ai` written only by the AI). Old `memo`/`memoT` (one text box) is turned into one paragraph jot when the Part opens. `review`/`summary` are written only by the AI. Browser keeps a localStorage copy (`dr.*`).
 
 ## Stack + why
 Static site, **zero dependencies** (plain HTML/CSS/JS, YouTube IFrame API, GitHub Contents API) — same proven pattern as

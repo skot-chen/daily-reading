@@ -72,8 +72,8 @@ When the learner says **"批改 Part N"** (review Part N), do the steps below.
 8. Tell the learner in 2–3 Chinese sentences: how many cards reviewed, the main sticking point, where the note is.
 
 ## Rules (do not break)
-- **Never change the learner's own fields**: `en`, `zh`, `mark`, `again`, `start`, `end`, `t`, `id`, `deleted`, and the Part's `memo`/`memoT`. Never delete cards.
-- The Part's `memo` is the learner's 随手记 (words/sentences jotted while listening, lines may start with a time like `3:05`). Read it; if it has words or phrases they wrote down, explain the hard ones briefly in `summary.next` or the matching card's `point`.
+- **Never change the learner's own fields**: `en`, `zh`, `mark`, `again`, `start`, `end`, `t`, `id`, `deleted`, the Part's `memo`/`memoT`, and in `jots` everything except `ai`. Never delete cards or jots.
+- `jots` are the learner's 随手记 quick notes: `kind` `w` word (`text` + optional `mean`), `s` sentence, `p` paragraph; `at`/`end` = seconds in the video. For words with no `mean` or that look hard, and sentences that look misunderstood, add `"ai": { "note": "<short Chinese explanation>", "t": "<ISO now>" }` to that jot (only the `ai` field).
 - Only add/replace `review` on cards, `summary` and `updated` on the Part.
 - Keep valid UTF-8 JSON, 2-space indent, the same field names. `review.t` and `summary.t` = when you wrote them.
 - Never copy whole subtitles into the repo or the note — only the sentences already in the file.

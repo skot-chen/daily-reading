@@ -1,6 +1,6 @@
 // Daily Reading — page logic. Pure logic lives in lib.js (tested); this file is DOM, player and sync.
 import { parseVideoId, partFromTitle, fmtTime, parseTime, parseTranscript, textForRange, newPart, newCard, clampRange, sortCards, deleteCard, mergeParts,
-  partStats, partPath, validatePart } from "./lib.js";
+  partStats, partPath, validatePart, splitWord, jotRange, sortJots } from "./lib.js";
 
 const NOTES_REPO = "skot-chen/daily-reading-notes";
 
@@ -239,7 +239,7 @@ function renderShelf() {
         return el("li", {}, el("a", { href: "#/v/" + p.video },
           el("span", { class: "pn" }, p.part ? "Part " + p.part : "Part ?"),
           el("span", { class: "pt" }, shortTitle(p.title) || p.video),
-          el("span", { class: "ps" }, s.cards + " 句 sentences · ", el("b", { class: "red" }, s.q + " ❓"), s.again ? " · " + s.again + " 🔁" : "", " · " + s.reviewed + " 已批改 reviewed · " + p.created)),
+          el("span", { class: "ps" }, s.cards + " 句 sentences · ", el("b", { class: "red" }, s.q + " ❓"), s.again ? " · " + s.again + " 🔁" : "", s.jots ? " · " + s.jots + " 📝" : "", " · " + s.reviewed + " 已批改 reviewed · " + p.created)),
           el("button", { class: "delbtn", "aria-label": "从书架删除这一集 Remove this part from the shelf", title: "从书架删除这一集 Remove part",
             onclick: () => removePart(p) }, "✕"));
       })) : el("p", { class: "hint" }, gh.token ? "还没有内容。Nothing here yet — start a new part above." :
@@ -270,8 +270,11 @@ function renderPart(p) {
   const notes = el("div", { class: "notes" },
     el("div", { class: "float-bar", title: "按住这里拖动 Drag to move" },
       el("span", {}, "✥ 我的笔记 Notes"), el("small", {}, "按住这里拖动 · 右下角拉大小"),
+      el("button", { class: "btn sm", title: "把浮动窗口排在视频旁边 Line up the floating windows beside the video", onclick: () => arrangeFloats() }, "▤ 排整齐"),
+      collapseBtn("notes"),
       el("button", { class: "btn sm", onclick: () => setFloat(false) }, "放回 Dock")),
     listEl = el("div", { class: "cards" }), renderSummary(p));
+  if (isCollapsed("notes")) notes.classList.add("collapsed");
   // Page links stay on the page (they are not part of the notes, so they never float with them).
   const links = el("div", { class: "page-links" },
     el("p", { class: "back" }, el("a", { href: "#/" }, "← 书架 Shelf"), " · ", el("a", { href: "#/review/" + p.video }, "复习这一集 Review ❓ 🔁")),
@@ -279,10 +282,10 @@ function renderPart(p) {
   const setFloat = (on) => {
     store.set("float", on); floatBtn.setAttribute("aria-pressed", on ? "true" : "false");
     section.classList.toggle("floating", on);
-    if (on) placeFloat(notes);
+    if (on) placeFloat(notes, "floatBox");
     requestAnimationFrame(() => autosizeAll(notes));
   };
-  makeDraggable(notes);
+  makeDraggable(notes, "floatBox");
   const subsBtn = el("button", { class: "btn sm subs-btn", title: "导入这一集的字幕，卡片的英文就能自动填 Import this part's subtitles",
     onclick: async () => { await importSubs(p.video); drawSubsBtn(); } });
   const drawSubsBtn = () => { const n = getSubs(p.video).length; subsBtn.textContent = n ? "📄 字幕 " + n + " 句 Subtitles" : "📄 导入字幕 Import subtitles"; subsBtn.setAttribute("aria-pressed", String(!!n)); };
@@ -302,7 +305,7 @@ function renderPart(p) {
     store.set("vBox", box);
     applyVideoBox(section, box);
     alignBox.querySelectorAll("[data-x]").forEach((btn) => btn.setAttribute("aria-pressed", String(Number(btn.dataset.x) === box.x)));
-    if (!quiet && store.get("float", false)) setTimeout(() => floatBeside(notes, host), 0);
+    if (!quiet) setTimeout(() => arrangeFloats(), 0);
   };
   const videoBar = el("div", { class: "video-bar", title: "按住拖动视频 Drag to move the video" },
     el("span", {}, "✥ 按住这里拖动视频"), el("small", {}, "右下角 ◢ 拖动改大小 · Drag to move, corner to resize"));
@@ -317,7 +320,7 @@ function renderPart(p) {
         el("li", {}, "听到难的句子，点 ", el("b", {}, "开始 Start"), "（视频继续播放）"),
         el("li", {}, "这句话说完，点 ", el("b", {}, "结束 End"), "（视频暂停）"),
         el("li", {}, "中间这一段就存成一张卡片。键盘：M")),
-      memoEl(p),
+      jotPanel(p),
       el("div", { class: "row tools" }, back, theater, floatBtn, cleanBtn, subsBtn, alignBox)),
     split, notes, links);
   section.style.setProperty("--vcol", videoShare() + "%");
@@ -325,27 +328,52 @@ function renderPart(p) {
   makeVideoMovable(section, videoBar, sizeGrip, setVideoBox);
   $app.append(section);
   setVideoBox({}, true);
-  if (store.get("float", false)) placeFloat(notes);
+  if (store.get("float", false)) placeFloat(notes, "floatBox");
+  const memo = section.querySelector(".memo");
+  if (memo.classList.contains("float-on")) placeFloat(memo, "memoBox");
   showVideo(p.video, host);
   renderCards(p);
 }
 // ---------- floating notes panel (wide screens): drag by its bar, resize from the corner, position remembered ----------
-/** Put the panel where it was last time (or at the right edge), kept inside the window. */
-function placeFloat(panel) {
-  const f = store.get("floatBox", null) || { x: innerWidth - 500, y: 90, w: 460, h: innerHeight - 120 };
+/** Put the panel where it was last time (or at the right edge), kept inside the window.
+ * key: "floatBox" (my notes) or "memoBox" (随手记). */
+function placeFloat(panel, key) {
+  const f = store.get(key, null) || (key === "memoBox" ? { x: innerWidth - 500, y: innerHeight - 400, w: 460, h: 380 }
+    : { x: innerWidth - 500, y: 90, w: 460, h: innerHeight - 120 });
   const w = Math.min(Math.max(320, f.w), innerWidth - 16), h = Math.min(Math.max(220, f.h), innerHeight - 16);
   const x = Math.min(Math.max(8, f.x), innerWidth - w - 8), y = Math.min(Math.max(8, f.y), innerHeight - 60);
   Object.entries({ "--fx": x, "--fy": y, "--fw": w, "--fh": h }).forEach(([k, v]) => panel.style.setProperty(k, Math.round(v) + "px"));
 }
-function saveFloat(panel) {
+function saveFloat(panel, key) {
   const r = panel.getBoundingClientRect();
-  if (r.width) store.set("floatBox", { x: r.left, y: r.top, w: r.width, h: r.height });
+  if (!r.width) return;
+  const old = store.get(key, null);
+  // a collapsed panel is only its bar: keep the open height for later
+  store.set(key, { x: r.left, y: r.top, w: r.width, h: panel.classList.contains("collapsed") && old ? old.h : r.height });
 }
-function makeDraggable(panel) {
+/** Floating = shown as a window right now (wide screens only; CSS decides). */
+function isFloating(panel) { return panel.isConnected && getComputedStyle(panel).position === "fixed"; }
+function floatingPanels() { return [...document.querySelectorAll(".page.part .notes, .page.part .memo")].filter(isFloating); }
+let zTop = 6;
+const SNAP = 14;
+/** Snap a dragged window to the window edges and to the other floating window's edges. */
+function snapTo(panel, x, y, w, h) {
+  const xs = [8, innerWidth - w - 8], ys = [8, innerHeight - h - 8];
+  for (const o of floatingPanels()) {
+    if (o === panel) continue;
+    const r = o.getBoundingClientRect();
+    xs.push(r.left, r.right - w, r.right + 10, r.left - w - 10);
+    ys.push(r.top, r.bottom - h, r.bottom + 10, r.top - h - 10);
+  }
+  const near = (v, list) => { let best = v, d = SNAP; for (const c of list) if (Math.abs(c - v) < d) { d = Math.abs(c - v); best = c; } return best; };
+  return { x: near(x, xs), y: near(y, ys) };
+}
+function makeDraggable(panel, key) {
   const bar = panel.querySelector(".float-bar");
   let start = null;
+  panel.addEventListener("pointerdown", () => { if (isFloating(panel)) panel.style.zIndex = String(++zTop); });
   bar.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("button") || !panel.closest(".floating")) return;
+    if (e.target.closest("button") || !isFloating(panel)) return;
     const r = panel.getBoundingClientRect();
     start = { px: e.clientX, py: e.clientY, x: r.left, y: r.top };
     bar.setPointerCapture(e.pointerId); panel.classList.add("dragging"); e.preventDefault();
@@ -353,23 +381,39 @@ function makeDraggable(panel) {
   bar.addEventListener("pointermove", (e) => {
     if (!start) return;
     const r = panel.getBoundingClientRect();
-    const x = Math.min(Math.max(0, start.x + e.clientX - start.px), innerWidth - r.width);
-    const y = Math.min(Math.max(0, start.y + e.clientY - start.py), innerHeight - 48);
+    let x = Math.min(Math.max(0, start.x + e.clientX - start.px), innerWidth - r.width);
+    let y = Math.min(Math.max(0, start.y + e.clientY - start.py), innerHeight - 48);
+    ({ x, y } = snapTo(panel, x, y, r.width, r.height));
     panel.style.setProperty("--fx", Math.round(x) + "px"); panel.style.setProperty("--fy", Math.round(y) + "px");
   });
-  const end = () => { if (!start) return; start = null; panel.classList.remove("dragging"); saveFloat(panel); };
+  const end = () => { if (!start) return; start = null; panel.classList.remove("dragging"); saveFloat(panel, key); };
   bar.addEventListener("pointerup", end); bar.addEventListener("pointercancel", end);
   // Resizing with the corner handle (CSS resize) → remember the size.
   let t = null;
   new ResizeObserver(() => {
-    if (!panel.closest(".floating") || start) return;
+    if (!isFloating(panel) || start || panel.classList.contains("collapsed")) return;
     clearTimeout(t); t = setTimeout(() => {
       autosizeAll(panel);
       const r = panel.getBoundingClientRect();
       panel.style.setProperty("--fw", Math.round(r.width) + "px"); panel.style.setProperty("--fh", Math.round(r.height) + "px");
-      saveFloat(panel);
+      saveFloat(panel, key);
     }, 300);
   }).observe(panel);
+}
+/** — / ＋ on a window's bar: fold it to just its bar (remembered per window). */
+function isCollapsed(name) { return !!(store.get("collapsed", {}) || {})[name]; }
+function collapseBtn(name) {
+  const b = el("button", { class: "btn sm fold-btn", onclick: () => {
+    const on = !isCollapsed(name);
+    store.set("collapsed", Object.assign({}, store.get("collapsed", {}), { [name]: on }));
+    const panel = b.closest(".notes, .memo");
+    panel.classList.toggle("collapsed", on); draw();
+    if (isFloating(panel)) { const k = name === "notes" ? "floatBox" : "memoBox"; if (on) saveFloat(panel, k); placeFloat(panel, k); }
+    requestAnimationFrame(() => autosizeAll(panel));
+  } });
+  const draw = () => { const on = isCollapsed(name); b.textContent = on ? "＋" : "—"; b.title = on ? "展开 Open" : "收起 Fold"; b.setAttribute("aria-label", b.title); };
+  draw();
+  return b;
 }
 /** Big-video box: x = 0 (left) … 1 (right) of the free space, w = width in px (null = fit the window height). */
 function videoBox() {
@@ -417,16 +461,29 @@ function makeVideoMovable(section, bar, grip, setVideoBox) {
 }
 /** Share of the width for the video in the side-by-side layout, in % (35–80). */
 function videoShare() { const v = Number(store.get("vShare", 62)); return v >= 35 && v <= 80 ? v : 62; }
-/** Put the floating notes into the bigger free space beside the video. */
-function floatBeside(panel, host) {
-  const v = (host.querySelector(".player-box") || host).getBoundingClientRect(), gap = 16;
+/** ▤ 排整齐: stack the floating windows (my notes on top, 随手记 under it) in the bigger free space beside the video.
+ * Folded windows only take their bar; the open ones share the rest (notes 60 %, 随手记 40 %). */
+function arrangeFloats() {
+  const host = document.querySelector(".page.part .player-host");
+  const panels = floatingPanels().sort((a, b) => (a.classList.contains("notes") ? 0 : 1) - (b.classList.contains("notes") ? 0 : 1));
+  if (!host || !panels.length) return;
+  const v = (host.querySelector(".player-box") || host).getBoundingClientRect(), gap = 12;
   const rightSpace = innerWidth - v.right - 2 * gap, leftSpace = v.left - 2 * gap;
   const toRight = rightSpace >= leftSpace;
-  const x = toRight ? v.right + gap : gap;
-  const w = toRight ? rightSpace : leftSpace;
-  if (w < 320) return; // not enough room: leave the panel where it is
-  store.set("floatBox", { x, y: Math.max(8, v.top), w, h: innerHeight - Math.max(8, v.top) - gap });
-  placeFloat(panel);
+  let w = Math.min(640, toRight ? rightSpace : leftSpace), x = toRight ? innerWidth - gap - w : gap;
+  if (w < 320) { w = 420; x = innerWidth - w - gap; } // no free side: right edge, over the video's edge
+  let y = Math.min(Math.max(8, v.top), 120);
+  const barH = Math.max(40, ...panels.filter((n) => n.classList.contains("collapsed")).map((n) => Math.ceil(n.getBoundingClientRect().height)));
+  const folded = panels.filter((n) => n.classList.contains("collapsed")).length;
+  const open = panels.length - folded;
+  const room = innerHeight - y - gap - gap * (panels.length - 1) - barH * folded;
+  for (const n of panels) {
+    const isNotes = n.classList.contains("notes"), key = isNotes ? "floatBox" : "memoBox";
+    const h = n.classList.contains("collapsed") ? barH : open === 2 ? Math.round(room * (isNotes ? 0.6 : 0.4)) : room;
+    store.set(key, { x, y, w, h: Math.max(220, h) });
+    placeFloat(n, key);
+    y += (n.classList.contains("collapsed") ? barH : Math.max(220, h)) + gap;
+  }
 }
 /** Drag the bar between video and notes to share the width; arrow keys work too. */
 function makeSplitter(bar, section) {
@@ -449,7 +506,7 @@ function makeSplitter(bar, section) {
   bar.addEventListener("dblclick", () => { set(62); if (listEl) autosizeAll(listEl); });
 }
 window.addEventListener("resize", () => {
-  const n = document.querySelector(".floating .notes"); if (n) placeFloat(n);
+  for (const n of floatingPanels()) placeFloat(n, n.classList.contains("notes") ? "floatBox" : "memoBox");
   if (listEl && listEl.isConnected) autosizeAll(listEl);
 });
 function drawRecBtn() {
@@ -548,24 +605,124 @@ function removePart(p) {
   if (route().view === "shelf") render(); else location.hash = "#/";
   toast("已删除。Deleted.");
 }
-/** 随手记: one free notes box per Part for words/sentences jotted while listening; synced with the Part. */
-function memoEl(p) {
-  const ta = el("textarea", { class: "memo-text", rows: "2", placeholder: "边听边记：单词、句子… Jot words or sentences while you listen",
-    "aria-label": "随手记 Quick notes",
-    oninput: (e) => { p.memo = e.target.value; p.memoT = new Date().toISOString(); autosize(e.target); savePart(p); } });
-  ta.value = p.memo || "";
-  requestAnimationFrame(() => autosize(ta));
-  const stamp = el("button", { class: "btn sm", type: "button", title: "把视频现在的时间写进笔记 Put the video's current time into the notes",
-    onclick: () => {
-      const t = playerReady ? player.getCurrentTime() : 0;
-      const at = ta.selectionStart ?? ta.value.length;
-      const lineStart = at === 0 || ta.value[at - 1] === "\n";
-      ta.setRangeText((lineStart ? "" : "\n") + fmtTime(t) + " ", at, ta.selectionEnd ?? at, "end");
-      ta.focus(); ta.dispatchEvent(new Event("input"));
-    } }, "⏱ 插入时间 Add time");
-  return el("div", { class: "memo" },
-    el("div", { class: "memo-head" }, el("b", {}, "📝 随手记 Quick notes"), el("small", {}, "自动保存，会同步 Saved + synced"), stamp),
-    ta);
+// ---------- 随手记 quick notes: words / sentences / paragraphs, each with the video time it is about ----------
+const JOT_KINDS = { w: ["词", "单词 Word", "单词和意思，如 tornado 龙卷风 ⏎ 保存"], s: ["句", "句子 Sentence", "听到的句子 ⏎ 保存"],
+  p: ["段", "段落 Paragraph", "一段话（Shift+⏎ 换行，⏎ 保存）"] };
+function jotPanel(p) {
+  const P = () => parts[p.video] || p;
+  // older version: one free text box → keep it as one paragraph note
+  const P0 = P();
+  if (P0.memo && P0.memo.trim()) {
+    const iso = new Date().toISOString();
+    P0.jots = sortJots((P0.jots || []).concat({ id: "j_" + uid().slice(2), kind: "p", text: P0.memo.trim(), t: P0.memoT || iso }));
+    P0.memo = ""; P0.memoT = iso; savePart(P0);
+  }
+  let kind = ["w", "s", "p"].includes(store.get("jotKind", "s")) ? store.get("jotKind", "s") : "s";
+  let filter = ["all", "w", "s", "p"].includes(store.get("jotFilter", "all")) ? store.get("jotFilter", "all") : "all";
+  let startAt = null; // video time when typing of this note began
+  const vt = () => playerReady ? Math.round(player.getCurrentTime() * 10) / 10 : null;
+  const count = el("small", {});
+  const filters = el("div", { class: "jot-filters", role: "group", "aria-label": "只看哪一种 Show" });
+  const list = el("div", { class: "jot-list" });
+  const kindBtns = el("div", { class: "jot-kinds", role: "group", "aria-label": "这一条是什么 Kind of note" });
+  const input = el("textarea", { class: "jot-input", rows: "1", "aria-label": "写一条随手记 New note",
+    oninput: (e) => { if (!e.target.value.trim()) startAt = null; else if (startAt == null) startAt = vt(); autosize(e.target); },
+    onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); add(); } } });
+  const saveBtn = el("button", { class: "btn sm", type: "button", onclick: () => add() }, "⏎ 记下 Save");
+  const drawKinds = () => {
+    kindBtns.replaceChildren(...Object.entries(JOT_KINDS).map(([k, [short, long]]) =>
+      el("button", { class: "jot-kind k-" + k, type: "button", title: long, "aria-pressed": String(k === kind),
+        onclick: () => { kind = k; store.set("jotKind", k); drawKinds(); input.focus(); } }, short)));
+    input.placeholder = JOT_KINDS[kind][2];
+  };
+  const add = () => {
+    const raw = input.value.trim();
+    if (!raw) return;
+    const j = { id: "j_" + uid().slice(2), kind, text: raw, t: new Date().toISOString() };
+    if (kind === "w") { const w = splitWord(raw); j.text = w.text; if (w.mean) j.mean = w.mean; }
+    const at = startAt ?? vt();
+    if (at != null) j.at = at;
+    if (kind === "p") { const e = vt(); if (at != null && e != null && e > at + 1) j.end = e; }
+    const T = P(); T.jots = sortJots((T.jots || []).concat(j)); savePart(T);
+    input.value = ""; startAt = null; autosize(input);
+    if (filter !== "all" && filter !== kind) { filter = "all"; store.set("jotFilter", "all"); }
+    draw();
+  };
+  const change = (j, patch) => {
+    const T = P(), x = (T.jots || []).find((y) => y.id === j.id);
+    if (!x) return;
+    if (patch) Object.assign(x, patch); else { T.jots = T.jots.filter((y) => y.id !== j.id); T.deleted = Object.assign({}, T.deleted, { [j.id]: new Date().toISOString() }); }
+    if (patch) x.t = new Date().toISOString();
+    savePart(T); draw();
+  };
+  const toCard = (j) => {
+    const r = jotRange(j);
+    if (!r) return toast("这一条没有时间，没法变成卡片。This note has no video time.");
+    const T = P();
+    const c = { ...newCard(0, new Date(), uid(), 0), ...r };
+    if (/[A-Za-z]/.test(j.text)) c.en = j.text; else c.zh = j.text;
+    T.cards = sortCards(T.cards.concat(c));
+    change(j, { card: c.id });
+    renderCards(parts[p.video]);
+    toast("变成卡片了 " + fmtTime(c.start) + "–" + fmtTime(c.end) + "，时间不准可以在卡片上改。Card added.");
+  };
+  const jotEl = (j) => {
+    const r = jotRange(j);
+    const play = r ? el("button", { class: "jot-play", type: "button", title: "重播这一段 Replay this part of the video",
+      onclick: () => playRange(p.video, r.start, r.end, 1) }, "▶ " + fmtTime(j.at) + (j.kind === "p" && j.end ? "–" + fmtTime(j.end) : "")) : null;
+    const edit = el("button", { class: "jot-icon", type: "button", title: "修改 Edit", "aria-label": "修改 Edit", onclick: () => {
+      const v = prompt("修改这一条 Edit this note", j.kind === "w" && j.mean ? j.text + " " + j.mean : j.text);
+      if (v == null || !v.trim()) return;
+      if (j.kind === "w") { const w = splitWord(v); change(j, { text: w.text, mean: w.mean }); } else change(j, { text: v.trim() });
+    } }, "✎");
+    const del = el("button", { class: "jot-icon", type: "button", title: "删除 Delete", "aria-label": "删除这一条 Delete", onclick: () => {
+      if (confirm("删除这一条随手记？Delete this note?\n\n" + j.text.slice(0, 80))) change(j, null);
+    } }, "✕");
+    const ai = j.ai && j.ai.note ? el("div", { class: "jot-ai" }, "AI：" + j.ai.note) : null;
+    if (j.kind === "w") return el("span", { class: "jot jot-w" }, el("b", {}, j.text), j.mean ? el("span", { class: "jot-mean" }, j.mean) : null, play, edit, del, ai);
+    const card = j.kind !== "s" ? null : j.card && P().cards.some((c) => c.id === j.card) ? el("span", { class: "jot-done" }, "✓ 已是卡片")
+      : el("button", { class: "jot-link", type: "button", title: "变成一张句子卡片，可以填英文、说中文、让 AI 批改 Make it a sentence card", onclick: () => toCard(j) }, "→ 变成卡片 Card");
+    return el("div", { class: "jot jot-" + j.kind }, el("p", { class: "jot-text" }, j.text),
+      el("div", { class: "jot-tools" }, play, card, edit, del), ai);
+  };
+  const draw = () => {
+    const all = P().jots || [];
+    const n = { all: all.length, w: 0, s: 0, p: 0 };
+    for (const j of all) n[j.kind]++;
+    count.textContent = n.all ? n.all + " 条" : "";
+    filters.replaceChildren(...[["all", "全部 All"], ["w", "单词"], ["s", "句子"], ["p", "段落"]].map(([k, label]) =>
+      el("button", { class: "jot-filter k-" + k, type: "button", "aria-pressed": String(k === filter),
+        onclick: () => { filter = k; store.set("jotFilter", k); draw(); } }, label + (n[k] ? " " + n[k] : ""))));
+    const shown = all.filter((j) => filter === "all" || j.kind === filter);
+    // words next to each other sit in one row of tags
+    const nodes = [];
+    for (const j of shown) {
+      if (j.kind === "w") { let row = nodes[nodes.length - 1]; if (!row || !row.classList.contains("jot-words")) nodes.push(row = el("div", { class: "jot-words" })); row.append(jotEl(j)); }
+      else nodes.push(jotEl(j));
+    }
+    list.replaceChildren(...(nodes.length ? nodes : [el("p", { class: "hint jot-empty" },
+      all.length ? "这一类还没有。Nothing of this kind yet." : "边听边记：先选「词 / 句 / 段」，写完按 ⏎。每条会自动记下视频时间，点 ▶ 就能回去重听。")]));
+  };
+  const floatOn = () => store.get("memoFloat", false);
+  const panel = el("div", { class: "memo" + (floatOn() ? " float-on" : "") + (isCollapsed("memo") ? " collapsed" : "") },
+    el("div", { class: "float-bar memo-bar", title: "浮动时按住这里拖动 Drag to move when floating" },
+      el("span", {}, "📝 随手记 Quick notes"), count,
+      el("button", { class: "btn sm when-dock when-wide", type: "button", title: "变成可以拖动的小窗口 Make it a floating window",
+        onclick: () => setMemoFloat(true) }, "🗗 浮动 Float"),
+      el("button", { class: "btn sm when-float", type: "button", title: "把浮动窗口排在视频旁边 Line up the floating windows beside the video",
+        onclick: () => arrangeFloats() }, "▤ 排整齐"),
+      collapseBtn("memo"),
+      el("button", { class: "btn sm when-float", type: "button", onclick: () => setMemoFloat(false) }, "放回 Dock")),
+    filters, list,
+    el("div", { class: "jot-new" }, kindBtns, input, saveBtn));
+  const setMemoFloat = (on) => {
+    store.set("memoFloat", on); panel.classList.toggle("float-on", on);
+    if (on) { if (store.get("memoBox", null)) placeFloat(panel, "memoBox"); else arrangeFloats(); }
+    requestAnimationFrame(() => autosizeAll(panel));
+  };
+  makeDraggable(panel, "memoBox");
+  drawKinds(); draw();
+  return panel;
 }
 function renderCards(p) {
   listEl.replaceChildren(...(p.cards.length ? p.cards.map((c) => cardEl(p, c)) :
