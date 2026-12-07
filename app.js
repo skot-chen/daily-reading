@@ -296,6 +296,17 @@ function renderPart(p) {
     requestAnimationFrame(() => autosizeAll(notes));
   };
   makeDraggable(notes, "floatBox");
+  // Docked: the corner handle (CSS resize) sets an inline height → remember it as the notebook height.
+  let nbT = null;
+  new ResizeObserver(() => {
+    if (isFloating(notes) || !notes.style.height) return;
+    clearTimeout(nbT); nbT = setTimeout(() => {
+      if (isFloating(notes) || !notes.style.height) return;
+      store.set("nbH", Math.round(notes.getBoundingClientRect().height));
+      notes.style.height = ""; notes.style.width = "";
+      layoutNotebook();
+    }, 300);
+  }).observe(notes);
   const subsBtn = el("button", { class: "btn sm subs-btn", title: "导入这一集的字幕，卡片的英文就能自动填 Import this part's subtitles",
     onclick: async () => { await importSubs(p.video); drawSubsBtn(); } });
   const drawSubsBtn = () => { const n = getSubs(p.video).length; subsBtn.textContent = n ? "📄 字幕 " + n + " 句 Subtitles" : "📄 导入字幕 Import subtitles"; subsBtn.setAttribute("aria-pressed", String(!!n)); };
@@ -362,14 +373,22 @@ function layoutNotebook() {
   if (!section) return;
   section.classList.remove("nb-side", "nb-below");
   section.style.minHeight = "";
-  if (!section.classList.contains("theater") || section.classList.contains("floating") || innerWidth < 1100) return;
+  if (section.classList.contains("floating") || innerWidth < 1100) return;
   const stage = section.querySelector(".stage").getBoundingClientRect(), sec = section.getBoundingClientRect();
+  // Docked height: the size the learner dragged it to (corner handle), else it ends at the bottom of the screen.
+  const dockH = (topOnScreen) => {
+    const max = innerHeight - 24, saved = store.get("nbH", null);
+    return Math.round(Math.min(max, Math.max(saved ? 300 : 360, saved || innerHeight - topOnScreen - 16)));
+  };
+  const stageTop = stage.top + scrollY; // where the video starts with the page scrolled to the top
+  section.style.setProperty("--nb-dh", dockH(stageTop) + "px");
+  if (!section.classList.contains("theater")) return;
   const cs = getComputedStyle(section), padL = parseFloat(cs.paddingLeft), padR = parseFloat(cs.paddingRight), gap = 18;
   const leftFree = stage.left - sec.left - padL - gap, rightFree = sec.right - padR - stage.right - gap;
   const top = stage.top - sec.top;
   if (Math.max(leftFree, rightFree) >= 340) {
     const right = rightFree >= leftFree, w = Math.min(right ? rightFree : leftFree, 760);
-    const h = Math.round(Math.min(innerHeight - 24, Math.max(stage.height, 520)));
+    const h = dockH(stageTop);
     section.classList.add("nb-side");
     section.style.setProperty("--nb-left", Math.round(right ? sec.width - padR - w : padL) + "px");
     section.style.setProperty("--nb-top", Math.round(top) + "px");
@@ -378,6 +397,7 @@ function layoutNotebook() {
     section.style.minHeight = Math.round(top + h + parseFloat(cs.paddingBottom) + 70) + "px";
   } else {
     section.classList.add("nb-below");
+    section.style.setProperty("--nb-dh", dockH(12) + "px"); // under the video: you scroll down to it, so it may use the whole screen
     section.style.setProperty("--nb-left", Math.round(stage.left - sec.left - padL) + "px");
     section.style.setProperty("--nb-w", Math.round(stage.width) + "px");
   }

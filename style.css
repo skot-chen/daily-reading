@@ -385,11 +385,13 @@ textarea.jot-input { flex: 1 1 200px; font: 16px/1.5 var(--sans); min-height: 36
   .page.part .notes .nb-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .page.part .notes .nb-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
   /* small video: right column, stays in view */
-  .page.part:not(.theater):not(.floating) .notes { position: sticky; top: 12px; height: calc(100vh - 24px); }
+  .page.part:not(.theater):not(.floating) .notes { position: sticky; top: 12px; height: var(--nb-dh, calc(100vh - 24px)); }
+  /* docked: fits the screen; drag the bottom-right corner to make it shorter/taller (JS remembers it) */
+  .page.part:not(.floating) .notes.notebook { resize: vertical; overflow: hidden; }
   /* big video: in the free side (JS sets the box), or under the video as wide as the video */
   .page.part.theater.nb-side { position: relative; }
   .page.part.theater.nb-side .notes { position: absolute; left: var(--nb-left); top: var(--nb-top); width: var(--nb-w); height: var(--nb-h); margin: 0; }
-  .page.part.theater.nb-below .notes { width: var(--nb-w); margin: 12px 0 0 var(--nb-left); height: calc(100vh - 24px); }
+  .page.part.theater.nb-below .notes { width: var(--nb-w); margin: 12px 0 0 var(--nb-left); height: var(--nb-dh, calc(100vh - 24px)); }
   /* floating: the same notebook as one window */
   .page.part.floating .notes.notebook { overflow: hidden; padding: 0 12px 10px; }
   /* floating bar: row 1 = wide drag strip + buttons, row 2 = tabs; wraps instead of overlapping when the window is narrow */
