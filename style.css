@@ -401,3 +401,11 @@ textarea.jot-input { flex: 1 1 200px; font: 16px/1.5 var(--sans); min-height: 36
   .page.part.floating .nb-grip { display: flex; align-items: center; flex: 1 1 auto; min-width: 64px; min-height: 36px;
     color: var(--gold-soft); font: 400 12px var(--sans); white-space: nowrap; overflow: hidden; }
 }
+
+/* dark mode's --gold-soft is a dark brown, unreadable on the dark cover → floating bar text uses a fixed light gold */
+@media (min-width: 1100px) {
+  .page.part.floating .float-bar small, .page.part.floating .nb-grip, .page.part.floating .nb-tab { color: #ecdcab; }
+}
+@media (min-width: 1100px) {
+  .page.part.floating .nb-grip { color: var(--gold); font: 600 13px var(--sans); } /* the drag strip must read as clearly as the buttons */
+}
