@@ -167,7 +167,6 @@ body.wide .wrap, body.wide .cover-in { max-width: none; } /* practice page uses 
   .page.part.theater .stage { position: static; }
   .page.part.theater .player-box { max-width: calc((100vh - 300px) * 16 / 9); margin: 0 auto; }
   .page.part.theater .mark-row, .page.part.theater .tools { max-width: calc((100vh - 300px) * 16 / 9); margin-left: auto; margin-right: auto; }
-  .page.part.theater .notes { width: 100%; max-width: 920px; margin: 0 auto; }
   .theater-btn { display: inline-flex; align-items: center; }
   .theater-btn[aria-pressed=true] { background: var(--cover); color: var(--gold); border-color: var(--cover); }
 }
@@ -301,15 +300,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   textarea.zh { font-size: 17px !important; }
 }
 
-/* 随手记 quick notes: docked under the steps, or a floating window (wide screens) like my notes */
-.memo { margin: 0 0 12px; padding: 0 12px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
-.memo .memo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 -12px 8px; padding: 6px 8px 6px 12px;
-  border-bottom: 1px solid var(--line); font: 600 15px var(--serif); }
-.memo-bar small { flex: 1; font: 400 12px var(--sans); color: var(--muted); }
-.memo-bar .btn { min-height: 36px; }
-.memo .when-float { display: none; } /* floating exists only on wide screens */
-.memo.collapsed > :not(.memo-bar) { display: none; }
-.memo.collapsed .memo-bar { margin-bottom: 0; border-bottom: 0; }
+/* 随手记 quick notes (the notebook's second tab) */
 .fold-btn { min-width: 36px; font-weight: 700; }
 .jot-filters, .jot-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
 .jot-filters { margin-bottom: 8px; }
@@ -339,20 +330,8 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .jot-ai { flex-basis: 100%; font-size: 13px; color: var(--muted); }
 .jot-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
 textarea.jot-input { flex: 1 1 200px; font: 16px/1.5 var(--sans); min-height: 36px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
-.when-wide { display: none; }
 @media (min-width: 1100px) {
-  .when-wide { display: inline-flex; align-items: center; }
-  .memo.float-on .when-wide.when-dock { display: none; }
-  .memo.float-on .when-float { display: inline-flex; align-items: center; }
-  .page.part .memo.float-on { position: fixed; left: var(--fx, 60%); top: var(--fy, 60vh); width: var(--fw, 460px); height: var(--fh, 380px);
-    min-width: 320px; min-height: 220px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
-    z-index: 6; overflow: auto; resize: both; border: 2px solid var(--gold); box-shadow: 0 14px 44px #0006; margin: 0; padding: 0 14px 12px; }
-  .page.part .memo.float-on .memo-bar { position: sticky; top: 0; z-index: 2; margin: 0 -14px 10px; padding: 6px 8px 6px 14px; border: 0;
-    background: var(--cover); color: var(--gold); cursor: move; user-select: none; touch-action: none; }
-  .memo.float-on .memo-bar small { color: var(--gold-soft); }
-  .memo.float-on .memo-bar .btn { color: var(--gold); border-color: var(--gold); }
-  .memo.float-on.dragging { opacity: .92; }
-  .page.part .memo.float-on.collapsed, .page.part.floating .notes.collapsed { height: auto !important; min-height: 0; resize: none; overflow: hidden; padding-bottom: 0; }
+  .page.part.floating .notes.collapsed { height: auto !important; min-height: 0; resize: none; overflow: hidden; padding-bottom: 0; }
   .page.part.floating .notes.collapsed > :not(.float-bar) { display: none; }
   .page.part.floating .notes.collapsed .float-bar { margin-bottom: 0; }
 }
@@ -361,3 +340,60 @@ textarea.jot-input { flex: 1 1 200px; font: 16px/1.5 var(--sans); min-height: 36
 .againbtn[aria-pressed=true] { border: 1.5px solid var(--blue); color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); font-weight: 600; }
 .rv-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .rv-modes .btn[aria-pressed=true] { background: var(--cover); color: var(--gold); border-color: var(--cover); font-weight: 600; }
+
+/* ---------- the notebook: one panel with tabs (🃏 卡片 / 📝 随手记) ----------
+   phones: in the page flow. Wide screens: beside the video and never taller than the screen; the list scrolls inside. */
+.notes.notebook { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); padding: 0 12px 10px; }
+.notes .nb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 -12px 8px; padding: 4px 8px;
+  border-bottom: 1px solid var(--line); }
+.nb-tabs { display: flex; gap: 2px; flex: 1; min-width: 0; }
+.nb-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 10px 6px; min-height: 40px; cursor: pointer;
+  font: 600 15px var(--serif); color: var(--muted); white-space: nowrap; }
+.nb-tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--gold); }
+.nb-grip { display: none; }
+.nb-bar .when-dock, .nb-bar .when-float { display: none; }
+.notes[data-tab=cards] .jots-pane, .notes[data-tab=jots] .cards-pane { display: none !important; }
+.nb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.nb-tools .jot-filters { margin: 0; }
+.follow-btn { margin-left: auto; }
+.follow-btn[aria-pressed=true] { color: var(--blue); border-color: var(--blue); }
+.jots-pane .jot-new { margin-top: 8px; }
+
+/* folded card: one line */
+.card-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0;
+  border-top: 1px solid var(--line); padding: 7px 4px; min-height: 44px; cursor: pointer; color: var(--ink); font: inherit; }
+.card-row:hover { background: color-mix(in srgb, var(--gold-soft) 30%, transparent); }
+.card-row .time { flex: none; margin: 0; min-height: 0; font: 600 14px var(--sans); font-variant-numeric: tabular-nums; padding: 2px 6px; }
+.card-row.q .time { color: var(--red); border: 1.5px solid var(--red); border-radius: 50% 46% 52% 44% / 55% 48% 52% 45%; }
+.card-row.ok .time { color: var(--green); }
+.row-en { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 16px var(--serif); }
+.row-en.none { color: var(--muted); font-style: italic; font-size: 14px; }
+.row-flags { flex: none; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.f-zh { color: var(--muted); }
+.f-zh.yes { color: var(--blue); }
+.f-ai { color: var(--green); font-weight: 600; }
+.card-row.now, .card.now { box-shadow: inset 3px 0 0 var(--gold); background: color-mix(in srgb, var(--gold-soft) 35%, transparent); }
+.card.open { margin-top: 4px; }
+.foldbtn { background: none; border: 1px solid var(--line); border-radius: 16px; color: var(--muted); padding: 4px 10px; min-height: 36px; cursor: pointer; font-size: 13px; }
+.foldbtn:hover { color: var(--ink); border-color: var(--muted); }
+
+@media (min-width: 1100px) {
+  .nb-bar .when-float, .nb-bar .when-dock { min-height: 36px; }
+  .page.part:not(.floating) .nb-bar .when-dock { display: inline-flex; align-items: center; }
+  .page.part.floating .nb-bar .when-float { display: inline-flex; align-items: center; }
+  .page.part .notes.notebook { display: flex; flex-direction: column; min-height: 0; }
+  .page.part .notes .nb-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .page.part .notes .nb-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -12px; padding: 0 12px; }
+  /* small video: right column, stays in view */
+  .page.part:not(.theater):not(.floating) .notes { position: sticky; top: 12px; height: calc(100vh - 24px); }
+  /* big video: in the free side (JS sets the box), or under the video as wide as the video */
+  .page.part.theater.nb-side { position: relative; }
+  .page.part.theater.nb-side .notes { position: absolute; left: var(--nb-left); top: var(--nb-top); width: var(--nb-w); height: var(--nb-h); margin: 0; }
+  .page.part.theater.nb-below .notes { width: var(--nb-w); margin: 12px 0 0 var(--nb-left); height: calc(100vh - 24px); }
+  /* floating: the same notebook as one window */
+  .page.part.floating .notes.notebook { overflow: hidden; padding: 0 12px 10px; }
+  .page.part.floating .notes .nb-bar { margin: 0 -12px 8px; padding: 2px 8px; border-bottom: 0; }
+  .page.part.floating .nb-tab { color: var(--gold-soft); }
+  .page.part.floating .nb-tab[aria-selected=true] { color: var(--gold); border-bottom-color: var(--gold); }
+  .page.part.floating .nb-grip { display: inline; color: var(--gold-soft); }
+}
